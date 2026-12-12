@@ -1,3 +1,5 @@
+import {journeys} from './journeys.mjs';
+import {peaks} from './wave.mjs';
 import {messages,localize} from './messages.mjs';
 import {report, mainId} from './model.mjs';
 
@@ -11,8 +13,11 @@ export const cases={
 
 export function homePanel(t){
  const template=t===messages.en?'sample-en':'sample';
+ const lang=t===messages.en?'en':'zh';
  return `<div class="hero">
-  <h1>${t.hero}</h1><p>${t.subtitle}</p>
+  <div class="intro"><span class="eyebrow"><i aria-hidden="true">✦</i>${t.panel}</span>
+  <h1>${t.hero}</h1><p>${t.subtitle}</p></div>
+  <img class="hero-art" src="service-home.png" alt="" fetchpriority="high">
  </div>
  <section class="lookup" aria-label="${t.panel}">
   <div class="lookup-head">
@@ -20,16 +25,16 @@ export function homePanel(t){
     <button data-act="single" aria-pressed="true" class="primary"><i class="sheet"></i>${t.single}</button>
     <button data-act="multi" aria-pressed="false"><i class="stack"></i>${t.multi}</button>
    </div>
-   <select id="mode" aria-label="${t.mode}"><option value="ai">${t.ai}</option><option value="demo">${t.demo}</option></select>
   </div>
   <div id="single">
    <div class="lookup-row">
     <div class="searchbox"><i></i><input id="sid" aria-label="${t.order}" aria-describedby="hint" placeholder="${t.placeholder}" autocomplete="off"></div>
-    <button class="primary" data-act="run" disabled>${t.run}<span aria-hidden="true">→</span></button>
+    <button class="primary" data-act="run">${t.run}<span aria-hidden="true">→</span></button>
    </div>
    <div id="choice"></div>
    <div class="helper"><span id="hint" role="status">${t.empty}</span>
     <button data-act="show-example">${t.see} ↓</button></div>
+   <div id="quick-cases" hidden>${lang==='zh'?'<a href="#case/S009">查看电视延保返修案例 →</a><a href="#case/S008">查看洗衣机漏水案例 →</a>':'<button data-act="show-example">Explore an example →</button>'}</div>
    <div class="feedback-option"><button data-act="feedback" aria-expanded="false" aria-controls="feedback">${t.feedback}</button></div>
    <textarea hidden id="feedback" maxlength="1000" aria-label="${t.feedback}" placeholder="${t.feedbackHint}"></textarea>
   </div>
@@ -40,9 +45,18 @@ export function homePanel(t){
   </div>
   <div id="preview"></div>
  </section>
+ ${lang==='zh'?`<section class="journeys"><h2>服务案例</h2><p>从接单到售后，查看客户原话、完工照片和网点处理记录。</p>
+ <div>${Object.entries(journeys).map(([id,j],i)=>`<a href="#case/${id}"><span class="visit v${i}" aria-hidden="true"></span><span><small>${id} · ${j.name}</small><strong>${j.title}</strong><em>${j.states[2]}　→</em></span></a>`).join('')}</div></section>`:''}
  <article class="pain">
-  <small>${t.badge}</small><h2>${t.quote}</h2>
-  <p>${t.pain}</p><p>${t.estimate} <strong>${t.duration}</strong>${t.risk}</p>
+  <div class="call-card"><small>${t.badge}</small><h2>${t.quote}</h2>
+   <div class="player"><button data-act="play-call" aria-label="${t.playCall}" aria-pressed="false"></button>
+    <div class="wave" aria-hidden="true">${peaks[lang].map(h=>`<i style="height:${h}px"></i>`).join('')}</div>
+   </div>
+   <audio id="caller" hidden preload="none" src="${lang}-E04.wav"></audio>
+   <div class="call-caption"><span>15:35 · ${t.secondCall}</span><span>${t.audioNote}</span></div>
+   <span id="call-error" role="status"></span>
+  </div><div class="context">
+  <p>${t.pain}</p><p>${t.estimate} <strong>${t.duration}</strong>${t.risk}</p></div>
  </article>
  <div id="example" tabindex="-1">
   <div class="story-head"><span>${t.badge}</span>

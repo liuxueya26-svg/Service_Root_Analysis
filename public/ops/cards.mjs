@@ -12,7 +12,7 @@ export function copyText(row){
  else lines.push('状态：'+(row.returned?'待补证':result.cause==='暂无法归因'?'待核查':'待复核'));
  if(result.manual)return lines.join('\n');
  lines.push(
-  (result.generated?'AI 建议：':'模拟建议：')+result.cause,
+  '归因建议：'+result.cause,
   '判断依据：'+result.reason,
   '当前阻塞：'+result.blocker,
   '建议动作：'+result.action,

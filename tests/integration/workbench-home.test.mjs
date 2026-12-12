@@ -11,7 +11,8 @@ test('中英文查单首页、模拟时间线和分享信息使用同一语言',
   const html=homePanel(t);
   assert.ok(html.indexOf(t.hero)<html.indexOf(t.subtitle));
   assert.match(html,/id="sid"/);
-  assert.match(html,/data-act="run" disabled/);
+  assert.match(html,/data-act="run"/);
+  assert.doesNotMatch(html,/<button[^>]*disabled[^>]*data-act="run"|<button[^>]*data-act="run"[^>]*disabled/);
   assert.ok(html.includes(t.empty));
   const sample=example(t,'main');
   assert.ok(sample.includes(t.demoCase)&&sample.includes(t.original));
@@ -77,4 +78,35 @@ test('照片对照与未派工主案例使用不同的模拟上门标识',async(
  const {homePanel}=await import('../../public/ops/home.mjs');
  const {messages}=await import('../../public/ops/messages.mjs');
  for(const t of Object.values(messages))assert.match(homePanel(t),/VISIT-002/);
+});
+
+test('首屏插画可加载，两种语言的来电卡片能直接回听第二次进线',async()=>{
+ const {messages}=await import('../../public/ops/messages.mjs');
+ const {homePanel}=await import('../../public/ops/home.mjs');
+ for(const lang of ['zh','en']){
+  const html=homePanel(messages[lang]);
+  assert.match(html,/src="service-home.png"/);
+  assert.ok(html.includes('id="caller"')&&html.includes('src="'+lang+'-E04.wav"'));
+  assert.match(html,/data-act="play-call"/);
+  for(const path of ['service-home.png',lang+'-E04.wav']){
+   const response=await serve(new Request('http://localhost/'+path));
+   assert.equal(response.status,200);
+   assert.ok((await response.arrayBuffer()).byteLength>10000);
+  }
+ }
+});
+
+test('中英文首页统一分析入口，复制报告不区分生成来源',async()=>{
+ const {messages}=await import('../../public/ops/messages.mjs');
+ const {homePanel,example}=await import('../../public/ops/home.mjs');
+ const {copyText}=await import('../../public/ops/cards.mjs');
+ const {report}=await import('../../public/ops/model.mjs');
+ for(const t of [messages.zh,messages.en]){
+  assert.doesNotMatch(homePanel(t)+example(t,'main'),/id="mode"|模拟|AI 分析|simulation|simulated|AI analysis/i);
+ }
+ const row={id:'S001',result:report('S001')};
+ const text=copyText(row);
+ assert.match(text,/归因建议：/);
+ row.result.generated=true;
+ assert.equal(copyText(row),text);
 });

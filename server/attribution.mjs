@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { categories } from '../public/ops/catalog.mjs';
-import { collect, identify, resolve, service, validate, mainId } from '../public/ops/model.mjs';
+import { collect, validInput, resolve, service, validate, mainId } from '../public/ops/model.mjs';
 import { prompt } from './prompt.mjs';
 
 const messages={
@@ -60,13 +60,6 @@ function reserve(env,now){
  } finally {
   db.close();
  }
-}
-
-function validInput({id,feedback='',extra=[],missing=false}){
- const text=(value,size)=>typeof value==='string'&&value.trim()&&value.length<=size;
- return text(id,40)&&identify(id)==='有效'&&typeof feedback==='string'&&feedback.length<=100000
-  && Array.isArray(extra)&&extra.length<=50&&extra.every(e=>e&&text(e.source,80)&&text(e.time,40)&&text(e.detail,1000))
-  && (typeof missing==='boolean'||(Array.isArray(missing)&&missing.length<=2&&missing.every(k=>['E07','E08'].includes(k))));
 }
 
 function parseAnswer(content,snapshot){

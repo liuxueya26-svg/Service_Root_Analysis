@@ -112,3 +112,16 @@ test('模型错误按实际原因提示，优先识别供应商错误码',async 
   assert.doesNotMatch(JSON.stringify(failure),/test-only/);
  }
 });
+
+test('新服务识别 S009 的 13 条证据并接受有效单号',async t=>{
+ const {options}=fixture(t);
+ options.fetcher=async(_,init)=>{
+  const data=JSON.parse(JSON.parse(init.body).messages[1].content);
+  assert.equal(data.events.length,13);
+  const content=JSON.stringify({cause:'业务规则/配置原因',reason:'未读取延保',action:'排查',check:'核对报价',blocker:'配置',refs:['S009/J1','S009/J6']});
+  return Response.json({choices:[{message:{content}}]});
+ };
+ const resp=await generate({id:'S009',feedback:'',extra:[],missing:false},options);
+ assert.equal(resp.status,200);
+ assert.equal((await resp.json()).generated,true);
+});

@@ -1,5 +1,6 @@
+import {journeys,journeyReport} from './journeys.mjs';
 export const preset='网点核实工程师误点完工，现场尚未安装。';
-export const services=['空调安装','电视安装','洗衣机安装','热水器安装','冰箱安装','净水器安装','洗碗机安装'];
+export const services=['空调安装','电视安装','洗衣机安装','热水器安装','冰箱安装','净水器安装','洗碗机安装',...Object.values(journeys).map(j=>j.name)];
 export const mainId='DEMO-SVC-001';
 export function resolve(id){
  return ['DEMO-WO-001','DEMO-EX-001'].includes(id)?mainId:id;
@@ -51,6 +52,10 @@ export function report(id,feedback='',extra=[],missing=false){
 }
 function build(id,feedback,extra,missing,evidenceOnly){
  if(identify(id)!=='有效')throw Error('未找到服务单');
+ if(journeys[id]){
+  const result=journeyReport(id,feedback,extra,evidenceOnly);
+  return evidenceOnly?result:validate(result);
+ }
  if(resolve(id)===mainId)return installation(feedback,extra,missing,evidenceOnly);
  const conflict=['S002','S004','S006'].includes(id);
  const events=[];
@@ -65,20 +70,20 @@ function build(id,feedback,extra,missing,evidenceOnly){
    add('11:00','预约时段结束','预约系统','预约未改期，未查到上门签到。');
    add('11:10','客户呼入','联络中心','客户「说好十一点前来装洗碗机，现在还没人来，师傅收到单了吗？」');
    add('11:30','核查任务接收','工程师端','D007 查询成功，任务未入库，接收记录 0 条。');
-   add('11:30','适用规则','演示规则库','安装派工 V1 · 网点提交后由调度平台投递，工程师接收任务后才承担上门职责。');
+   add('11:30','适用规则','服务规则库','安装派工 V1 · 网点提交后由调度平台投递，工程师接收任务后才承担上门职责。');
  }else if(conflict){
    add('10:50','登记完工','工程师端','工程师林师傅提交完工状态。');
    if(id==='S002'){
     const completion=events.at(-1);
     completion.photo='P-002';
-    completion.detail+=' 模拟现场照片 P-002，上传于 10:50，拍摄时间未知，原图无权限，未查到客户验收信息。';
+    completion.detail+=' 现场照片 P-002，上传于 10:50，拍摄时间未知，原图无权限，未查到客户验收信息。';
    }
-   add('11:05','客户反馈','模拟客服工单','客户表示现场尚未安装。');
+   add('11:05','客户反馈','客服工单','客户表示现场尚未安装。');
  }else{
    add('11:00','预约时段结束','预约系统','预约窗口截止。');
    add('11:30','核查派工与上门','调度系统','查询成功。线上派工记录 0 条，上门签到 0 条。');
  }
- if(id!=='S007')add('11:30','适用规则','演示规则库',conflict?'V1 · 完工记录与客户陈述矛盾时，应核对现场凭证与回访。':'V1 · 已接单且预约有效的安装服务，承接网点应在预约窗口内安排人员上门。');
+ if(id!=='S007')add('11:30','适用规则','服务规则库',conflict?'V1 · 完工记录与客户陈述矛盾时，应核对现场凭证与回访。':'V1 · 已接单且预约有效的安装服务，承接网点应在预约窗口内安排人员上门。');
  if(feedback)add('本次录入','补充反馈','本次客户反馈',feedback);
  for(const x of extra)add(x.time,'运营补证',x.source,x.detail);
  if(id==='S007'){
@@ -128,7 +133,7 @@ function installation(feedback,extra,missing,evidenceOnly){
  if(!absent.includes('E08')){
   add('E08','16:05','派工流水','调度系统','已派出 0 人，工程师接收 0 人，未查到签到记录。');
  }
- add('R01','09:00','适用规则','演示规则库','安装上门 V1 · 2026-12-01 生效。网点接单后负责派工，工程师接收后承担上门职责。按有效预约结束时间核查，模拟宽限 0 分钟，双方改约以新时段为准。');
+ add('R01','09:00','适用规则','服务规则库','安装上门 V1 · 2026-12-01 生效。网点接单后负责派工，工程师接收后承担上门职责。按有效预约结束时间核查，宽限 0 分钟，双方改约以新时段为准。');
  if(feedback)add('F01','本次录入','补充反馈','本次客户反馈',feedback);
  extra.forEach((x,i)=>add('P'+(i+1),x.time,'运营补证',x.source,x.detail));
  if(evidenceOnly)return {id,events,title:'上门超时'};
@@ -168,4 +173,11 @@ export function materialGroups(events){
   const text=facts.join(' · ');
   return {source,items,highlight:text.length>70?text.slice(0,70)+'…':text};
  });
+}
+
+export function validInput({id,feedback='',extra=[],missing=false}){
+ const text=(value,size)=>typeof value==='string'&&value.trim()&&value.length<=size;
+ return text(id,40)&&identify(id)==='有效'&&typeof feedback==='string'&&feedback.length<=100000
+  && Array.isArray(extra)&&extra.length<=50&&extra.every(e=>e&&text(e.source,80)&&text(e.time,40)&&text(e.detail,1000))
+  && (typeof missing==='boolean'||(Array.isArray(missing)&&missing.length<=2&&missing.every(k=>['E07','E08'].includes(k))));
 }

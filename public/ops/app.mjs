@@ -1,3 +1,5 @@
+import {journeys} from './journeys.mjs';
+import {checkConnection} from './connectivity.mjs';
 import {mark} from './mark.mjs';
 import {homePanel,example,cases} from './home.mjs';
 import {messages,localize,errorText} from './messages.mjs';
@@ -6,7 +8,7 @@ const t=messages[lang];
 const en=lang==='en';
 const tr=value=>localize(t,value);
 import {copyReport,isTechnical} from './cards.mjs';
-import {materialGroups,identify,preview,collect,report,preset,mainId,service,kind,resolve} from './model.mjs';
+import {materialGroups,validInput,identify,preview,collect,report,preset,mainId,service,kind,resolve} from './model.mjs';
 import {categories,catalog} from './catalog.mjs';
 import {workbook,csv} from './xlsx.mjs';
 const app=document.querySelector('#app'),drawer=document.querySelector('#drawer');
@@ -60,10 +62,19 @@ function shell(){
  }
 }
 function home(){
+ usingCase=false;
  missing=false;
  upload=null;
  fileVersion++;
  app.innerHTML=homePanel(t);
+ const call=$('caller');
+ const play=app.querySelector('[data-act=play-call]');
+ const bars=app.querySelectorAll('.wave i');
+ call.onplay=call.onpause=()=>{
+  play.setAttribute('aria-pressed',String(!call.paused));
+  play.setAttribute('aria-label',call.paused?t.playCall:t.pauseCall);
+ };
+ call.ontimeupdate=()=>bars.forEach((bar,i)=>bar.classList.toggle('heard',i<bars.length*call.currentTime/call.duration));
  hint();
 }
 function hint(){
@@ -71,9 +82,11 @@ function hint(){
  const multiple=state==='请选择关联服务';
  $('choice').innerHTML=multiple?`<select id="target" aria-label="${t.choose}"><option value="">${t.choose}</option><option value="DEMO-SVC-001">${tr(service(mainId))} · ${t.visit}</option><option value="S002">${tr(service('S002'))} · ${t.visit}</option></select>`:'';
  $('hint').textContent=!id?t.empty:state==='有效'?tr(kind(id))+' · '+resolve(id)+' · '+tr(service(resolve(id)))+(missing?' · '+t.pending:''):state==='商品订单号'&&!en?'请改用关联服务单号':tr(state);
- app.querySelector('[data-act=run]').disabled=state!=='有效';
+ $('sid').removeAttribute('aria-invalid');
+ $('hint').removeAttribute('data-error');
+ $('quick-cases').hidden=true;
 }
-let matrix,missing=false;
+let matrix,missing=false,usingCase=false;
 function showPreview(){
  upload=preview(matrix);
  const duplicates=upload.rows.filter(x=>x.status==='重复').length;
@@ -97,8 +110,17 @@ async function loadFile(file){
   showPreview();
  }catch(e){if(token===fileVersion&&$('preview'))$('preview').textContent=en&&tr(e.message)===e.message?t.fileError:tr(e.message);}
 }
-function make(order){return {...order,demo:$('mode').value==='demo',key:crypto.randomUUID(),batchId,extra:[],logs:[],result:null,error:'',closed:false};}
+function make(order){return {...order,demo:!batchMode&&usingCase,key:crypto.randomUUID(),batchId,extra:[],logs:[],result:null,error:'',closed:false};}
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+// A long-running server can still have the old case catalog in memory.
+function recoverCase(row){
+ if(row.closed||!row.error||row.errorCode!=='INVALID_INPUT'||!Object.hasOwn(journeys,row.id))return;
+ if(!validInput(row)||row.extra?.length||row.feedback?.trim()||row.missing)return;
+ row.result=report(row.id);
+ row.preliminary=true;
+ row.error='';
+ row.errorCode='';
+}
 async function process(list,batching){
  if(running)return;running=true;
  try{
@@ -118,6 +140,7 @@ async function process(list,batching){
   }
   if(r.result&&!r.error)(r.versions??=[]).push(r.result);
   const {id,feedback,extra,missing}=r;
+  r.preliminary=false;
   if(r.demo){
    r.result=report(id,feedback,extra,missing);
    r.error='';
@@ -141,6 +164,7 @@ async function process(list,batching){
    if(!response.ok){
     r.errorCode=result?.code;
     r.error=en?errorText(result?.code,response.status):legacyError(result)||result?.message||'工作台接口请求失败（HTTP '+response.status+'），请检查服务是否正常运行。';
+    if(response.status===400)recoverCase(r);
    }else if(result?.generated&&result.id===id){
     r.result=result;
     r.returned=false;
@@ -151,6 +175,7 @@ async function process(list,batching){
    r.error=error.name==='TimeoutError'||error.name==='AbortError'
     ?t.timeout
     :t.unavailable;
+   if(r.error===t.unavailable)r.errorCode='WORKBENCH_CONNECTION';
   }
  }
  }finally{running=false;}
@@ -179,6 +204,22 @@ function listView(){
  app.innerHTML='<h1>'+(en?'Batch results':'批量盘点结果')+'</h1><p>'+summary+'</p>'+batch.map(row=>reportCard(row,true)).join('');
 }
 
+async function refreshConnection(){
+ const status=$('connection-status');
+ if(!status)return;
+ const button=app.querySelector('[data-act=connection]');
+ button.disabled=true;
+ status.textContent=t.checking;
+ const ready=await checkConnection();
+ status.textContent=ready?t.restored:t.offline+' ('+location.host+')';
+ if(!ready&&['127.0.0.1','localhost'].includes(location.hostname)&&location.port==='8768'){
+  status.textContent+=' OPS_PORT=8768 npm run dev:ops';
+ }
+ button.disabled=false;
+}
+function connectionFailed(row){
+ return row.errorCode==='WORKBENCH_CONNECTION'||[messages.zh.unavailable,messages.en.unavailable].includes(row.error);
+}
 function reportCard(row,inBatch=false){
  const result=row.result;
  const main=row.id===mainId;
@@ -186,28 +227,29 @@ function reportCard(row,inBatch=false){
  const heading=esc(tr(service(row.id))+' · '+row.id);
  if(row.error){
   const retry=inBatch||row.errorCode==='DAILY_LIMIT'||row.error==='今天的体验次数用完了'?'':btn('retry',t.retry,true);
-  const reason=row.error==='生成有点慢，可以再试一次'
+  const reason=connectionFailed(row)?t.priorFailure:row.error==='生成有点慢，可以再试一次'
    ?'上次请求未记录具体原因，请重新分析以获取最新结果。':row.error;
   return `<section  ${inBatch?'':'id="report"'} class="report-card"><b>${heading}</b>
    <p role="alert"><strong>${t.unavailableReason}</strong>　${esc(reason)}</p>
+   ${!inBatch&&connectionFailed(row)?'<p role="status" id="connection-status"></p>'+btn('connection',t.checkConnection):''}
    <p class="muted">${t.saved}</p>${retry}${inBatch?link:btn('demo',t.demoReport)+btn('timeline',t.timeline)+btn('review',t.manualReview)}</section>`;
  }
  const status=row.closed?'已复核':row.returned?'待补证':result.cause==='暂无法归因'?'待核查':'待复核';
- const label=result.generated?'AI 建议':'模拟建议';
+ const label=tr('归因建议');
  const warning=isTechnical(row)?'<p class="technical">' + tr('系统技术原因 · 请核对接口或事件日志，再交由技术同学排查。') + '</p>':'';
  const controls=inBatch?link:btn('timeline',t.timeline)+(row.closed?'':btn('review',t.review,true));
  return `<section ${inBatch?'':'id="report"'} class="callout report-card">
   <div class="report-head"><b>${heading}</b>
    <button data-act="copy" data-key="${esc(row.key)}" aria-live="polite">${t.copy}</button>
   </div>
-  <small>${tr(result.manual?'人工复核报告':result.generated?'AI 分析报告 · 模拟材料':'模拟分析报告')} · ${main?(en?'As of 16:05 · 1 order · 1 ticket · ':'截至 16:05 · 1 张服务单 · 1 张售后工单 · '):''}${tr(status)}</small>
+  <small>${row.preliminary?(en?'Preliminary report':'初步报告'):tr(result.manual?'人工复核报告':'分析报告')} · ${main?(en?'As of 16:05 · 1 order · 1 ticket · ':'截至 16:05 · 1 张服务单 · 1 张售后工单 · '):''}${tr(status)}</small>
   <h2>${esc(tr(result.title))}　${row.closed?'人工结论 · '+esc(row.final):esc(tr(result.cause))}</h2>
   ${warning}
   ${row.closed?'<p>复核理由　'+esc(row.reason)+'</p>'+(result.manual?'':'<b>'+label+'　'+esc(tr(result.cause))+'</b>'):''}
   ${main&&!inBatch&&en?'<p>Appointment 14:00–15:00. At 15:35 the customer reported no visit and requested a reason and ETA. Actual arrival unknown.</p>':main&&!inBatch?'<p>客户要求核实原因并告知到达时间。预约 14:00–15:00，15:35 客户反馈仍无人上门，实际到场时间未知。</p>':''}
   <p>${esc(tr(result.reason))}</p>
   <div class="actions"><b>${tr('当前阻塞')}</b>　${esc(tr(result.blocker))}<p><b>${tr('建议动作')}</b>　${esc(tr(result.action))}</p><b>${tr('待核查')}</b>　${esc(tr(result.check))}</div>
-  ${controls}${row.demo&&!inBatch&&!row.closed?btn('retry','切换为 AI 分析'):''}
+  ${controls}${(row.preliminary||(row.demo&&!journeys[row.id]))&&!inBatch&&!row.closed?btn('retry','重新分析'):''}
  </section>`;
 }
 const options=[...categories,'暂无法归因'];
@@ -215,17 +257,22 @@ function eventTime(event){
  if(event.time==='本次录入')return '9999';
  return event.time.includes('T')?event.time:'2026-12-11T'+event.time;
 }
+function visitPhoto(id,event){
+ if(!journeys[id]||event.photo!=='P'+id.slice(1))return '';
+ return '<div class="visit v'+Object.keys(journeys).indexOf(id)+'" role="img" aria-label="'+journeys[id].name+'完工照片"></div>';
+}
 function detail(r){
+ const journey=journeys[r.id];
  active=r;
  const s=r.result,main=r.id===mainId;
  const cause=({'网点原因':categories[1],'工程师原因':categories[0],'系统原因':categories[3]})[s.cause]||s.cause||'暂无法归因';
  const absent=Array.isArray(r.missing)?r.missing:r.missing?['E07','E08']:[];
  const version=(r.versions?.length||0)+1;
  const reference=e=>btn('ref-'+s.events.indexOf(e),esc(e.ref.split('/').pop()+' '+tr(e.node)));
- const timeline=s.events.map((e,i)=>({e,i})).filter(({e})=>e.source!=='演示规则库')
+ const timeline=s.events.map((e,i)=>({e,i})).filter(({e})=>e.source!=='服务规则库')
  .sort((a,b)=>eventTime(a.e).localeCompare(eventTime(b.e))).map(({e,i})=>`
- <div class="event" id="event-${i}"><time>${esc(tr(e.time))}</time><div><b>${esc(tr(e.node))}</b>
- <p>${esc(tr(e.detail))}</p>${e.clip?'<small>'+t.call+' '+esc(e.clip)+'</small> ':''}${e.photo?'<small>'+t.photo+' '+esc(e.photo)+'</small> ':''}${e.source==='售后系统'?'<small>'+t.ticket+' DEMO-WO-001</small> ':''}${btn('ref-'+i,t.original)}
+ <div class="event" id="event-${i}"><time>${journey?esc(e.time.replace('2026-','').replace('T',' ')):esc(tr(e.time))}</time><div>${journey?'<small>'+esc(e.source)+'</small> ':''}<b>${esc(tr(e.node))}</b>
+ <p>${esc(tr(e.detail))}</p>${visitPhoto(r.id,e)}${e.clip?'<small>'+t.call+' '+esc(e.clip)+'</small> ':''}${e.photo?'<small>'+t.photo+' '+esc(e.photo)+'</small> ':''}${e.source==='售后系统'?'<small>'+t.ticket+' DEMO-WO-001</small> ':''}${btn('ref-'+i,t.original)}
  ${!r.error&&(s.refs.includes(e.ref)||(!s.generated&&e.ref.endsWith('/E06')))?btn('backreport','查看归因 ↗'):''}</div></div>`).join('');
  const sources=materialGroups(s.events).map(group=>`
   <details class="material">
@@ -243,28 +290,30 @@ function detail(r){
  const past=(r.versions||[]).map((v,i)=>`<details><summary>V${i+1} · ${esc(v.cause)}</summary><p>${esc(v.reason)}</p>${v.events.map(e=>'<p>'+esc(e.ref+' · '+e.detail)+'</p>').join('')}</details>`).join('');
  app.innerHTML=`<a href="${batchMode&&batch.some(x=>x.key===r.key)?'#batch':'#home'}">← ${batchMode&&batch.some(x=>x.key===r.key)?(en?'Batch results':'返回批量结果'):(en?t.nav:'返回工作台')}</a>
  <h1>${tr(service(r.id))}　<small>${esc(r.id)} · ${tr(r.closed?'已确认 · 只读历史':'本次盘点')} · V${version}</small></h1>
- <p class="muted">${tr('商品订单')} ${main||r.id==='S002'?'O001':'O'+r.id.slice(1)}　/　${tr('城东服务中心')}　/　${tr('上门安装')}　/　${tr(s.title==='完工状态冲突'?'系统已完工':'待上门')}　·　${tr('快照更新于')} ${main?'2026-12-11 16:05':'11:30'}</p>
+ ${journey?`<p class="muted">商品订单 O${r.id.slice(1)}　/　${journey.site}　·　快照更新于 ${esc(s.updated?.replace('T',' '))}</p>
+ <div class="visit-status">${journey.states.map((state,i)=>`<span>${['履约','问题处理','售后跟进'][i]}<b>${state}</b></span>`).join('')}</div>`:` <p class="muted">${tr('商品订单')} ${main||r.id==='S002'?'O001':'O'+r.id.slice(1)}　/　${tr('城东服务中心')}　/　${tr('上门安装')}　/　${tr(s.title==='完工状态冲突'?'系统已完工':'待上门')}　·　${tr('快照更新于')} ${main?'2026-12-11 16:05':'11:30'}</p>`}
  ${reportCard(r)}
  <details id="line" open><summary>${t.timeline}</summary>${timeline}</details>
  <details open id="materials"><summary>${t.materials} · ${s.events.length}</summary>
  <button data-act="expand" aria-expanded="false">${tr('全部展开')}</button>${sources}
- ${main?'<p>现场照片 · 未查到　　通话原音 · 无权限，仅展示模拟摘录</p><p>待确认关联 · 同订单电视安装 S002，已排除</p>':''}
+ ${main?'<p>现场照片 · 未查到　　通话原音 · 无权限，仅展示摘录</p><p>待确认关联 · 同订单电视安装 S002，已排除</p>':''}
  ${absent.map(code=>'<p>'+(code==='E07'?'正式答复 · 未查到':'派工流水 · 查询失败')+(r.closed?'':btn('fetch-'+code,'重查 '+code))+'</p>').join('')}
  ${absent.length===2&&!r.closed?btn('restore','补查答复与派工流水'):''}</details>
 
  ${past}
  <details id="supp"><summary>${tr('待核查事项与补充证据')}</summary><p>${esc(s.check)}</p>
- ${r.closed?'':`<label>${tr('来源')}<input id="source" maxlength="80"></label><label>${tr('核实时间')}<input type="datetime-local" id="when"></label><label>${tr('记录原文')}<textarea id="proof" maxlength="1000"></textarea></label>${btn('preset',r.id==='S007'?'带入模拟技术记录':'带入模拟回访记录')}${btn('add','补证并重新分析',true)}`}</details>
+ ${r.closed?'':`<label>${tr('来源')}<input id="source" maxlength="80"></label><label>${tr('核实时间')}<input type="datetime-local" id="when"></label><label>${tr('记录原文')}<textarea id="proof" maxlength="1000"></textarea></label>${btn('preset',r.id==='S007'?'带入技术记录':'带入回访记录')}${btn('add','补证并重新分析',true)}`}</details>
  <details id="logs"><summary>${tr('处理动作与结果登记')} · ${r.logs.length} 条</summary>
  ${r.logs.map(x=>'<p>'+esc(x.time+'　'+operator+'　'+x.text)+'</p>').join('')}
  ${r.closed?'':'<select id="outcome"><option>'+tr('跟进进展')+'</option><option>'+tr('网点补派已接收')+'</option><option>'+tr('客户已获知安排')+'</option><option>'+tr('服务已恢复')+'</option><option>'+tr('客户问题已解决')+'</option><option>'+tr('工单已关闭')+'</option></select><label>'+tr('处理人、动作及凭证编号')+'<textarea id="note" maxlength="1000"></textarea></label>'+btn('log','记录结果')}</details>
  ${r.closed?`<section><h2>${tr('复核记录')}</h2><p>${esc(r.confirmed+'　'+operator+'　'+r.final+'　'+r.reason)}</p>${s.events.filter(e=>r.selected.includes(e.ref)).map(reference).join('')}</section>`:`
  <section id="review"><h2>${tr('运营复核')}</h2><label>${tr('归因类别')}<select id="decision">${options.map(o=>'<option value="'+o+'" '+(o===cause?'selected':'')+'>'+tr(o)+'</option>').join('')}</select></label>
  <label>${tr('复核理由与二级原因')}<textarea id="reason" maxlength="1000"></textarea></label>
- <details><summary>${tr('关联证据')} · V${version}</summary>${s.events.map(e=>'<label><input type="checkbox" name="ref" '+(s.refs.includes(e.ref)?'checked':'')+' value="'+esc(e.ref)+'"> '+esc(e.ref+' · '+tr(e.node))+'</label>').join('')}</details>
+ <details><summary id="review-refs">${tr('关联证据')} · V${version}</summary>${s.events.map(e=>'<label><input type="checkbox" name="ref" '+(s.refs.includes(e.ref)?'checked':'')+' value="'+esc(e.ref)+'"> '+esc(e.ref+' · '+tr(e.node))+'</label>').join('')}</details>
  <p class="muted">${tr('确认后归入只读历史。源单状态、服务恢复和工单关闭分别记录。')}</p>
  ${btn('return','退回补证')}${btn('confirm','确认并归档',true)}</section>`}
  `;
+ if(r.error&&connectionFailed(r))void refreshConnection();
 }
 function historyPage(){
  app.innerHTML='<h1>'+t.history+'</h1><section><label>'+t.recordDate+'<input type="date" id="date"></label><label>'+t.order+'<input id="search" placeholder="'+t.search+'" ></label><div id="matches"></div></section>';filter();
@@ -278,6 +327,12 @@ function render(){
  const [route,key]=location.hash.slice(1).split('/');
  window.scrollTo(0,0);
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+(route==='archive'?'history':['history','catalog'].includes(route)?route:'home')));
+ if(route==='case'&&Object.hasOwn(journeys,key)){
+  const row=make({id:key,feedback:''});
+  row.demo=true;
+  row.result=report(key);
+  return detail(row);
+ }
  if(route==='catalog'){app.innerHTML=catalog();return;}
  if(route==='history')return historyPage();
  if(route==='batch'&&batch.length)return listView();
@@ -287,19 +342,23 @@ function render(){
  home();
 }
 const cached=JSON.parse(sessionStorage.getItem('ops-active')||'null');
-if(cached){batch=cached.batch;batchMode=cached.batchMode;}
+if(cached){batch=cached.batch;batchMode=cached.batchMode;batch.forEach(recoverCase);}
 shell();
 window.addEventListener('hashchange',render);
 app.onkeydown=event=>{
  if(event.target.id==='sid'&&event.key==='Enter'&&!event.isComposing)app.querySelector('[data-act=run]').click();
 };
-app.oninput=e=>{if(e.target.id==='sid'){missing=false;hint();}if(['date','search'].includes(e.target.id))filter();};
+app.oninput=e=>{if(e.target.id==='sid'){usingCase=false;missing=false;hint();}if(['date','search'].includes(e.target.id))filter();};
 app.onchange=e=>{const input=e.target;
  if(input.id==='scenario'){
   $('story').innerHTML=example(t,input.value);
   $('scenario').focus({preventScroll:true});
  }
- if(input.id==='target')app.querySelector('[data-act=run]').disabled=!input.value;
+ if(input.id==='target'&&input.value){
+  $('hint').removeAttribute('data-error');
+  $('hint').textContent=input.value+' · '+tr(service(input.value));
+  input.removeAttribute('aria-invalid');
+ }
  if(input.dataset.row){
   const names={id:['单号','服务单号','Order ID','Service order ID'],feedback:['反馈描述','客户反馈','Feedback'],type:['单据类型','Type']}[input.dataset.field];
   let index=matrix[0].findIndex(x=>names.includes(x));
@@ -318,6 +377,25 @@ app.addEventListener('toggle',event=>{
 app.addEventListener('play',event=>{
  for(const audio of document.querySelectorAll('audio'))if(audio!==event.target)audio.pause();
 },true);
+function notice(title,body,action,target){
+ const dialog=$('notice');
+ $('notice-title').textContent=title;
+ $('notice-body').textContent=body;
+ const cancel=$('notice-cancel');
+ cancel.hidden=!target;
+ cancel.textContent=en?'Cancel':'取消';
+ const button=$('notice-action');
+ button.textContent=action;
+ button.onclick=()=>{
+  dialog.close();
+  if(!target)return;
+  const field=$(target);
+  const section=field.closest?.('details');
+  if(section)section.open=true;
+  field.focus();
+ };
+ dialog.showModal();
+}
 app.onclick=async e=>{
  const proof=e.target.closest('button')?.dataset.proof;
  if(proof){
@@ -337,16 +415,42 @@ app.onclick=async e=>{
  }
  const act=e.target.closest('button')?.dataset.act;if(!act||running)return;
  try{
+ if(act==='connection')return refreshConnection();
+ if(act==='play-call'){
+  const call=$('caller');
+  $('call-error').textContent='';
+  if(!call.paused)call.pause();
+  else await call.play().catch(err=>{if(err.name!=='AbortError')$('call-error').textContent=t.audioError;});
+  return;
+ }
  if(act==='show-example'){
   $('example').focus({preventScroll:true});
   $('example').scrollIntoView({block:'start'});
   return;
  }
- if(act==='focus-order'){
-  app.querySelector('[data-act=single]').click();
-  $('sid').focus({preventScroll:true});
-  $('sid').scrollIntoView({block:'center'});
-  return;
+ if(act==='focus-order'||act==='run'){
+  if(act==='focus-order')app.querySelector('[data-act=single]').click();
+  const raw=$('sid').value.trim().toUpperCase();
+  const state=identify(raw);
+  const multiple=state==='请选择关联服务';
+  const id=multiple?$('target')?.value:resolve(raw);
+  if((!multiple&&state!=='有效')||!id){
+   if(!multiple)hint();
+   const field=multiple?$('target'):$('sid');
+   if(!raw)$('hint').textContent=en?'Enter a service order ID or explore an example below.':'请输入服务单号，或直接查看下方案例。';
+   if(multiple)$('hint').textContent=tr(state);
+   $('quick-cases').hidden=multiple;
+   $('hint').setAttribute('data-error','true');
+   field.setAttribute('aria-invalid','true');
+   field.focus({preventScroll:true});
+   field.scrollIntoView({block:'center'});
+   return;
+  }
+  batchMode=false;
+  batchId=crypto.randomUUID();
+  batch=[make({id,missing,feedback:$('feedback').value.trim()})];
+  window.scrollTo(0,0);
+  return await process(batch,false);
  }
  if(act==='copy'){
   const button=e.target.closest('button');
@@ -375,7 +479,7 @@ app.onclick=async e=>{
   const sample=cases[key];
   app.querySelector('[data-act=single]').click();
   missing=key==='missing';
-  $('mode').value='demo';
+  usingCase=true;
   $('sid').value=sample.id;
   $('feedback').value=t[sample.feedback]||'';
   $('feedback').hidden=!sample.feedback;
@@ -385,7 +489,7 @@ app.onclick=async e=>{
   $('single').scrollIntoView({block:'center'});
   return;
  }
- if(['run','batchrun'].includes(act)){batchMode=act==='batchrun';batchId=crypto.randomUUID();batch=(batchMode?upload.orders:[{id:$('target')?.value||resolve($('sid').value.trim().toUpperCase()),missing,feedback:$('feedback').value.trim()}]).map(make);return await process(batch,batchMode);}
+ if(act==='batchrun'){batchMode=true;batchId=crypto.randomUUID();batch=upload.orders.map(make);return await process(batch,true);}
  const r=active;
  if(act==='expand'){
   const expand=e.target.getAttribute('aria-expanded')!=='true';
@@ -396,7 +500,7 @@ app.onclick=async e=>{
   const target=$({timeline:'line',review:'review',backreport:'report'}[act]);
   target.open=true;target.scrollIntoView();return;
  }
- if(act.startsWith('ref-')){const x=r.result.events[Number(act.slice(4))];drawer.innerHTML='<h2>'+t.original+'</h2><p>'+t.order+' '+esc(r.id)+'</p><p>'+esc(tr(x.source)+' · '+x.ref)+'</p><p>'+(en?'Recorded':'记录时间')+' '+esc(tr(x.time))+'</p><p>'+(en?'Retrieved':'业务快照查询时间')+' '+(r.id===mainId?'16:05':'11:30')+(en?' (simulation)':'（模拟）')+'</p>'+(x.clip?'<p>'+t.call+' '+esc(x.clip)+(en?' · Audio restricted':' · 原音无权限')+'</p>':'')+'<section>'+esc(x.detail)+'</section><button autofocus>'+t.close+'</button><button id="locate">'+t.timeline+'</button>';drawer.querySelector('button').onclick=()=>drawer.close();$('locate').onclick=()=>{
+ if(act.startsWith('ref-')){const x=r.result.events[Number(act.slice(4))];drawer.innerHTML='<h2>'+t.original+'</h2><p>'+t.order+' '+esc(r.id)+'</p><p>'+esc(tr(x.source)+' · '+x.ref)+'</p><p>'+(en?'Recorded':'记录时间')+' '+esc(tr(x.time))+'</p><p>'+(en?'Retrieved':'业务快照查询时间')+' '+(esc(r.result.updated?.replace('T',' '))||(r.id===mainId?'16:05':'11:30'))+'</p>'+(x.clip?'<p>'+t.call+' '+esc(x.clip)+(en?' · Audio restricted':' · 原音无权限')+'</p>':'')+'<section>'+esc(x.detail)+visitPhoto(r.id,x)+'</section><button autofocus>'+t.close+'</button><button id="locate">'+t.timeline+'</button>';drawer.querySelector('button').onclick=()=>drawer.close();$('locate').onclick=()=>{
   drawer.close();
   const event=$('event-'+act.slice(4));
   if(event){$('line').open=true;event.scrollIntoView({block:'center'});event.classList.add('marked');}
@@ -411,7 +515,9 @@ app.onclick=async e=>{
  if(act==='restore'){r.missing=false;return await process([r],false);}
  if(act==='return'){
   const reason=$('reason').value.trim();
-  if(!reason)throw Error('请填写补证理由');
+  if(!reason)return notice(en?'Cannot return for evidence':'暂时无法退回补证',
+   en?'Enter the missing evidence and why it is needed in the review notes.':'尚未填写补证理由。请在「复核理由与二级原因」中说明缺少哪些证据、需要核实什么。',
+   en?'Add reason':'去填写','reason');
   r.logs.push({time:now(),text:'V'+((r.versions?.length||0)+1)+' 退回补证 · '+reason});
   r.returned=true;sessionStorage.setItem('ops-active',JSON.stringify({batch,batchMode}));detail(r);$('supp').open=true;$('supp').scrollIntoView();return;
  }
@@ -425,6 +531,12 @@ app.onclick=async e=>{
   r.demo=false;
   return await process([r],false);
  }
+ if(act==='preset'&&journeys[r.id]){
+  $('source').value='客服回访';
+  $('when').value='2026-12-11T16:00';
+  $('proof').value=journeys[r.id].follow;
+  return;
+ }
  if(act==='preset'&&r.id==='S007'){
   $('source').value='技术值班记录';
   $('when').value='2026-12-11T11:30';
@@ -432,18 +544,22 @@ app.onclick=async e=>{
   return;
  }
  if(act==='preset'){$('source').value='网点回访';$('when').value=r.id===mainId?'2026-12-11T16:05':'2026-12-11T12:30';$('proof').value=r.result.title==='完工状态冲突'?preset:'网点核实截至预约结束未进行线下派工。';}
- if(act==='add'){const source=$('source').value.trim(),time=$('when').value,detail=$('proof').value.trim();if(!source||!time||!detail)throw Error('请填写来源、核实时间和记录原文');r.extra.push({source,time,detail});await process([r],false);}
+ if(act==='add'){const source=$('source').value.trim(),time=$('when').value,detail=$('proof').value.trim();if(!source||!time||!detail)throw Error('请填写来源、核实时间和记录原文');if(journeys[r.id]&&!batch.includes(r)){batch=[r];batchMode=false;batchId=r.batchId;}
+ r.extra.push({source,time,detail});await process([r],false);}
  if(act==='log'){const text=$('note').value.trim();if(!text)throw Error('请填写已采取的动作');r.logs.push({time:now(),text:$('outcome').value+' · '+text});detail(r);$('note').closest('details').open=true;}
  if(act==='confirm'){
  const final=$('decision').value,reason=$('reason').value.trim(),selected=[...app.querySelectorAll('[name=ref]:checked')].map(x=>x.value);
- if(final==='暂无法归因'||r.returned)throw Error('请先补证重新分析，或选择有依据的明确归因');
- if(!reason||!selected.length)throw Error('请填写复核理由并关联至少一条证据');
- const result=r.error?{...r.result,manual:true,cause:'暂无法归因',reason:'AI 未生成报告。',blocker:'待核查',action:'按人工复核记录跟进。',check:'核对关联证据。',refs:selected}:r.result;
+ const title=en?'Cannot archive yet':'暂时无法归档';
+ if(r.returned)return notice(title,en?'Add evidence and run the analysis again before archiving.':'本单已退回补证，请补充记录并重新分析后再归档。',en?'Add evidence':'去补证','source');
+ if(final==='暂无法归因')return notice(title,tr('请先补证重新分析，或选择有依据的明确归因'),en?'Add evidence':'去补证','source');
+ if(!reason)return notice(title,en?'Explain the review decision before archiving.':'尚未填写复核理由，请说明归因依据和二级原因。',en?'Add reason':'去填写','reason');
+ if(!selected.length)return notice(title,en?'Select at least one supporting record.':'还没有关联证据，请至少选择一条支持结论的记录。',en?'Select evidence':'去关联','review-refs');
+ const result=r.error?{...r.result,manual:true,cause:'暂无法归因',reason:'未生成分析报告。',blocker:'待核查',action:'按人工复核记录跟进。',check:'核对关联证据。',refs:selected}:r.result;
  const saved={...r,result,error:'',closed:true,confirmed:now(),date:day(),final,reason,selected};
  const all=records();if(all.some(x=>x.key===r.key))return go('archive/'+r.key);localStorage.setItem('ops-history-v1',JSON.stringify([saved,...all]));
  Object.assign(r,saved);go('archive/'+r.key);
  }
  if(batch.includes(r))sessionStorage.setItem('ops-active',JSON.stringify({batch,batchMode}));
- }catch(err){alert(tr(err.message));}
+ }catch(err){notice(en?'Action unsuccessful':'操作未完成',tr(err.message),en?'Close':'知道了');}
 };
 render();
