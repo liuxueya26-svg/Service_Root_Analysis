@@ -41,10 +41,17 @@ export function preview(matrix){
  });
  return {rows,orders:[...orders.values()]};
 }
+export function collect(id,feedback='',extra=[],missing=false){
+ return build(id,feedback,extra,missing,true);
+}
+
+// Legacy fixture for offline regression tests only.
 export function report(id,feedback='',extra=[],missing=false){
- // 这里以后换成真实调用
+ return build(id,feedback,extra,missing,false);
+}
+function build(id,feedback,extra,missing,evidenceOnly){
  if(identify(id)!=='有效')throw Error('未找到服务单');
- if(resolve(id)===mainId)return installation(feedback,extra,missing);
+ if(resolve(id)===mainId)return installation(feedback,extra,missing,evidenceOnly);
  const conflict=['S002','S004','S006'].includes(id);
  const events=[];
  function add(time,node,source,detail){events.push({time,node,source,detail,ref:id+'/'+(events.length+1)});}
@@ -61,6 +68,7 @@ export function report(id,feedback='',extra=[],missing=false){
  add('11:30','适用规则','演示规则库',conflict?'V1 · 完工记录与客户陈述矛盾时，应核对现场凭证与回访。':'V1 · 已接单且预约有效的安装服务，承接网点应在预约窗口内安排人员上门。');
  if(feedback)add('本次录入','补充反馈','本次客户反馈',feedback);
  for(const x of extra)add(x.time,'运营补证',x.source,x.detail);
+ if(evidenceOnly)return {id,events,title:conflict?'完工状态冲突':'上门超时'};
  const verified=conflict && extra.some(x=>x.detail===preset && x.source==='网点回访');
  const cause=conflict?(verified?'工程师原因':'暂无法归因'):'网点原因';
  const refs=conflict?[events[3].ref,events[4].ref,events[5].ref]:[events[1].ref,events[4].ref,events[5].ref];
@@ -76,7 +84,7 @@ export function validate(result){
  return result;
 }
 
-function installation(feedback,extra,missing){
+function installation(feedback,extra,missing,evidenceOnly){
  const id=mainId;
  const events=[];
  function add(code,time,node,source,detail,clip){
@@ -100,6 +108,7 @@ function installation(feedback,extra,missing){
  add('R01','09:00','适用规则','演示规则库','安装上门 V1 · 2026-12-01 生效。网点接单后负责派工，工程师接收后承担上门职责。按有效预约结束时间核查，模拟宽限 0 分钟，双方改约以新时段为准。');
  if(feedback)add('F01','本次录入','补充反馈','本次客户反馈',feedback);
  extra.forEach((x,i)=>add('P'+(i+1),x.time,'运营补证',x.source,x.detail));
+ if(evidenceOnly)return {id,events,title:'上门超时'};
  const refs=['E01','E02','E04','R01'];
  refs.push(...['E07','E08'].filter(code=>!absent.includes(code)));
  return validate({id,events,refs:refs.map(code=>id+'/'+code),title:'上门超时',

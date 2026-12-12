@@ -1,4 +1,4 @@
-import {materialGroups,identify,preview,report,preset,mainId,service,kind,resolve} from './model.mjs';
+import {materialGroups,identify,preview,collect,preset,mainId,service,kind,resolve} from './model.mjs';
 import {categories,catalog} from './catalog.mjs';
 import {workbook,csv} from './xlsx.mjs';
 const app=document.querySelector('#app'),drawer=document.querySelector('#drawer');
@@ -68,7 +68,7 @@ async function process(list,batching){
   for(const [j,step] of steps.entries()){
    app.innerHTML='<h1>分析中</h1><section aria-live="polite"><h2>'+ (batching?'批量盘点 · 已处理 '+i+' / '+list.length+' 单':step)+'</h2><progress max="'+(list.length*4)+'" value="'+(i*4+j+1)+'"></progress></section>';
    if(!batching){
-    const snapshot=report(r.id,r.feedback,r.extra,r.missing);
+    const snapshot=collect(r.id,r.feedback,r.extra,r.missing);
     app.querySelector('section').insertAdjacentHTML('beforeend','<h3>'+service(r.id)+' · '+r.id+'</h3>'+['服务商工作台','预约系统',...(r.id===mainId?['联络中心','售后系统','调度系统']:[])].map((source,index)=>{
      const items=snapshot.events.filter(e=>e.source===source);
      const state=index>j+1?'查询中':items.length?'已返回':'查询失败';
@@ -78,11 +78,28 @@ async function process(list,batching){
    await sleep(batching?90:460);
   }
   if(r.result&&!r.error)(r.versions??=[]).push(r.result);
-  r.result=report(r.id,r.feedback,r.extra,r.missing);
-  r.returned=false;
-  // S006 simulates a transient generation failure after evidence retrieval.
-  r.error=r.id==='S006'&&!r.attempted?'生成超时，已保留本单证据。':'';
-  r.attempted=true;
+  const {id,feedback,extra,missing}=r;
+  r.result={...collect(id,feedback,extra,missing),refs:[],blocker:'生成失败'};
+  r.error='';
+  try {
+   const response=await fetch('/api/attribution',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({id,feedback,extra,missing}),
+    signal:AbortSignal.timeout(35000)
+   });
+   const result=await response.json();
+   if(response.status===429&&result.code==='DAILY_LIMIT'){
+    r.error='今天的体验次数用完了';
+   }else if(response.ok&&result.generated&&result.id===id){
+    r.result=result;
+    r.returned=false;
+   }else{
+    throw Error('Generation failed');
+   }
+  } catch {
+   r.error='生成有点慢，可以再试一次';
+  }
  }
  }finally{running=false;}
  sessionStorage.setItem('ops-active',JSON.stringify({batch,batchMode}));
@@ -90,7 +107,7 @@ async function process(list,batching){
 }
 function listView(){
  const dist={};for(const r of batch){const k=r.error?'分析失败':r.result.title;dist[k]=(dist[k]||0)+1;}
- app.innerHTML='<h1>批量盘点结果</h1><p>'+Object.entries(dist).map(([k,v])=>k+' '+v+' 单').join('　')+'</p><section><table><tr><th>服务单号</th><th>服务类型</th><th>异常</th><th>归因 / 状态</th><th>当前阻塞</th><th>待办动作</th></tr>'+batch.map(r=>'<tr><td><a href="#detail/'+r.key+'">'+esc(r.id)+'</a></td><td>'+service(r.id)+'</td><td>'+(r.error?'—':r.result.title)+'</td><td>'+(r.error?'分析失败':esc(r.final||r.result.cause))+(r.closed?' · 已归档':r.returned?' · 待补证':'')+'</td><td>'+esc(r.result.blocker)+'</td><td>'+esc(r.error?'重试':r.result.action)+'</td></tr>').join('')+'</table></section>';
+ app.innerHTML='<h1>批量盘点结果</h1><p>'+Object.entries(dist).map(([k,v])=>k+' '+v+' 单').join('　')+'</p><section><table><tr><th>服务单号</th><th>服务类型</th><th>异常</th><th>归因 / 状态</th><th>当前阻塞</th><th>待办动作</th></tr>'+batch.map(r=>'<tr><td><a href="#detail/'+r.key+'">'+esc(r.id)+'</a></td><td>'+service(r.id)+'</td><td>'+(r.error?'—':r.result.title)+'</td><td>'+(r.error?esc(r.error):esc(r.final||r.result.cause))+(r.closed?' · 已归档':r.returned?' · 待补证':'')+'</td><td>'+esc(r.result.blocker)+'</td><td>'+esc(r.error?(r.error==='今天的体验次数用完了'?'明天再试':'重试'):r.result.action)+'</td></tr>').join('')+'</table></section>';
 }
 const options=[...categories,'暂无法归因'];
 function eventTime(event){
@@ -109,7 +126,7 @@ function detail(r){
  .sort((a,b)=>eventTime(a.e).localeCompare(eventTime(b.e))).map(({e,i})=>`
  <div class="event" id="event-${i}"><time>${esc(e.time)}</time><div><b>${esc(e.node)}</b>
  <p>${esc(e.detail)}</p>${e.clip?'<small>录音摘录 '+e.clip+'</small> ':''}${reference(e)}
- ${!r.error&&(s.refs.includes(e.ref)||e.ref.endsWith('/E06'))?btn('backreport','查看归因 ↗'):''}</div></div>`).join('');
+ ${!r.error&&(s.refs.includes(e.ref)||(!s.generated&&e.ref.endsWith('/E06')))?btn('backreport','查看归因 ↗'):''}</div></div>`).join('');
  const sources=materialGroups(s.events).map(group=>`
   <details class="material">
    <summary>
@@ -128,9 +145,9 @@ function detail(r){
  <h1>${service(r.id)}　<small>${esc(r.id)} · ${r.closed?'已确认 · 只读历史':'本次盘点'} · V${version}</small></h1>
  <p class="muted">商品订单 ${main||r.id==='S002'?'O001':'O'+r.id.slice(1)}　/　城东服务中心　/　上门安装　/　${s.title==='完工状态冲突'?'系统已完工':'待上门'}　·　快照更新于 ${main?'2026-12-11 16:05':'11:30'}</p>
  <section id="report" class="callout">
- ${r.error?esc(r.error)+btn('retry','重新分析',true):`
- <small>模拟分析报告 · ${main?'截至 16:05 · 1 张服务单 · 1 张售后工单':'1 张服务单'} · ${r.closed?'已复核':waiting||r.returned?'待核查':'待复核'}</small>
- <h2>${s.title}　${r.closed?'人工结论 · '+esc(r.final):waiting?'原因待核':esc(cause)+(main?' · 漏派工':'')}</h2>
+ ${r.error?esc(r.error)+(r.error==='今天的体验次数用完了'?'':btn('retry','重新分析',true)):`
+ <small>${s.generated?'AI 分析报告 · 模拟材料':'模拟分析报告'} · ${main?'截至 16:05 · 1 张服务单 · 1 张售后工单':'1 张服务单'} · ${r.closed?'已复核':waiting||r.returned?'待核查':'待复核'}</small>
+ <h2>${s.title}　${r.closed?'人工结论 · '+esc(r.final):waiting?'原因待核':esc(cause)+(main&&!s.generated?' · 漏派工':'')}</h2>
  ${main?'<p>客户要求核实原因并告知到达时间。预约 14:00–15:00，15:35 客户反馈仍无人上门，实际到场时间未知。</p>':''}
  <p>${r.closed?'原建议 · '+esc(cause)+'　':''}${esc(s.reason)}</p>
  <div class="actions"><b>当前阻塞</b>　${esc(s.blocker)}<p><b>建议动作</b>　${esc(s.action)}</p><b>待核查</b>　${esc(s.check)}</div>
