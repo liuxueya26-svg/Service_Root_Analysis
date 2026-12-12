@@ -1,0 +1,117 @@
+import {messages,localize} from './messages.mjs';
+import {report, mainId} from './model.mjs';
+
+export const cases={
+ main:{id:mainId,feedback:'contact',events:[0,1,3,4,5,6,7]},
+ missing:{id:mainId,feedback:'contact',events:[0,1,3,4,5]},
+ conflict:{id:'S002',feedback:'discrepancy',events:[1,2,3,4]},
+ technical:{id:'S007',feedback:'techFeedback',events:[3,4,5,8]},
+ many:{id:'DEMO-EX-002'}
+};
+
+export function homePanel(t){
+ const template=t===messages.en?'sample-en':'sample';
+ return `<div class="hero">
+  <h1>${t.hero}</h1><p>${t.subtitle}</p>
+ </div>
+ <section class="lookup" aria-label="${t.panel}">
+  <div class="lookup-head">
+   <div class="tabs">
+    <button data-act="single" aria-pressed="true" class="primary"><i class="sheet"></i>${t.single}</button>
+    <button data-act="multi" aria-pressed="false"><i class="stack"></i>${t.multi}</button>
+   </div>
+   <select id="mode" aria-label="${t.mode}"><option value="ai">${t.ai}</option><option value="demo">${t.demo}</option></select>
+  </div>
+  <div id="single">
+   <div class="lookup-row">
+    <div class="searchbox"><i></i><input id="sid" aria-label="${t.order}" aria-describedby="hint" placeholder="${t.placeholder}" autocomplete="off"></div>
+    <button class="primary" data-act="run" disabled>${t.run}<span aria-hidden="true">→</span></button>
+   </div>
+   <div id="choice"></div>
+   <div class="helper"><span id="hint" role="status">${t.empty}</span>
+    <button data-act="show-example">${t.see} ↓</button></div>
+   <div class="feedback-option"><button data-act="feedback" aria-expanded="false" aria-controls="feedback">${t.feedback}</button></div>
+   <textarea hidden id="feedback" maxlength="1000" aria-label="${t.feedback}" placeholder="${t.feedbackHint}"></textarea>
+  </div>
+  <div id="multi" hidden>
+   <label class="filebox">${t.upload}<input id="file" type="file" accept=".xlsx,.csv"></label>
+   <p id="filename"></p><p>${t.uploadHelp}</p>
+   ${t.template}　<a href="${template}.xlsx" download>Excel ↓</a>　<a href="${template}.csv" download>CSV ↓</a>
+  </div>
+  <div id="preview"></div>
+ </section>
+ <article class="pain">
+  <small>${t.badge}</small><h2>${t.quote}</h2>
+  <p>${t.pain}</p><p>${t.estimate} <strong>${t.duration}</strong>${t.risk}</p>
+ </article>
+ <div id="example" tabindex="-1">
+  <div class="story-head"><span>${t.badge}</span>
+   <select id="scenario" aria-label="${t.casePicker}">${Object.keys(cases).filter(k=>k!=='many').map(k=>`<option value="${k}">${t[k]}</option>`).join('')}</select>
+  </div><div id="story">${example(t,'main')}</div>
+ </div>
+ <article class="closing"><h2>${t.finish}</h2><p>${t.closing}</p><button class="primary" data-act="focus-order">${t.run} →</button></article>`;
+}
+
+export function example(t,key){
+ const sample=cases[key];
+ const result=report(sample.id,'',[],key==='missing');
+
+ if(key==='main')return walkthrough(t,result.events);
+ const entries=sample.events.map(index=>{
+  const event=result.events[index];
+  const label=localize(t,event.node);
+  const attachment=event.clip?t.call+' '+event.clip:event.source==='售后系统'?'DEMO-WO-001':event.photo?t.photo:'';
+  return `<details class="point ${index===(key==='conflict'||key==='technical'?4:3)?'exception':''}">
+   <summary><time>${event.time}</time><i></i><span>${label}</span><small>${attachment}</small></summary>
+   <div><b>${t.original} · ${event.ref.split('/').pop()}</b><p>${localize(t,event.detail)}</p></div>
+  </details>`;
+ }).join('');
+ return `<section class="case">
+  <div class="case-head"><span>${t.demoCase}</span>
+   <small>${sample.id}</small>
+
+  </div>
+  <div class="case-body">
+   <div class="trace"><h2>${t.timeline}</h2>${entries}</div>
+   <aside><h2>${t.suggestion}</h2><strong>${t[key+'Cause']||t.pending}</strong>
+    <p>${t[key+'Reason']}</p><h3>${t.action}</h3><p>${t[key+'Action']}</p></aside>
+  </div>
+ </section>`;
+}
+
+function walkthrough(t,events){
+ const lang=t===messages.en?'en':'zh';
+ const records=Object.fromEntries(events.map(e=>[e.ref.split('/').pop(),e]));
+ const evidence=(code,panel=false)=>{
+  const e=records[code];
+  return `<article data-ref="${code}" class="source ${panel&&code!=='E06'?'selected':''}">
+   <b>${localize(t,e.node)}</b> <small>${e.time} · ${localize(t,e.source)} · ${code}</small>
+   <p>${localize(t,e.detail)}</p>
+   ${e.clip?`<small>${t.audioNote} · ${e.clip}</small>
+   <audio controls preload="none" aria-label="${localize(t,e.node)}" src="${lang}-${code}.wav"></audio>`:''}
+  </article>`;
+ };
+ const groups=[['E01','E02'],['E03'],['E04','E05'],['E06'],['E07','E08']];
+ const rows=groups.map((codes,i)=>`<details class="moment">
+  <summary><time>${records[codes[0]].time}</time><span>${t['fact'+(i+1)]}</span><span>${t['why'+(i+1)].replace(t.deadline,'<b>'+t.deadline+'</b>')}</span></summary>
+  <div>${codes.map(code=>evidence(code)).join('')}</div>
+ </details>`).join('');
+ return `<h2>${t.question}</h2>
+ <section class="chronicle">
+  <div class="columns"><b>${t.timeline}</b><b>${t.observed}</b><b>${t.meaning}</b></div>${rows}
+ </section>
+ <div class="trust"><small>${t.demoCase} · ${mainId}</small><h2>${t.trust}</h2>
+ <section class="proof">
+  <div class="verdict"><h3>${t.suggestion}</h3>
+   <button data-proof="E07 E08" aria-pressed="true">${t.cause}</button>
+   <p>${t.basis}</p><h3>${t.next}</h3>
+   <p>${t.step} <button data-proof="E06">${t.deadline}</button>${t.notify}</p>
+   <div class="proof-tools"><button data-proof="E08">${t.dispatch}</button><button data-proof="E07">${t.reply}</button><button data-proof="E06">${t.listen}</button></div>
+  </div>
+  <div id="originals" tabindex="-1"><h3>${t.original}</h3>${['E07','E08','E06'].map(code=>evidence(code,true)).join('')}<span role="status"></span></div>
+ </section>
+ <aside class="gap"><h3>${t.without}</h3><strong>${t.unknown}</strong><p>${t.pending} · ${t.requestLog}</p></aside>
+ <details class="photos"><summary>${t.photos} <small>${t.photoVisit}</small></summary><p>${t.compare}</p>
+  <figure><img src="visit.png" loading="lazy" alt="${t.compare}"><figcaption><b>${t.before}</b><b>${t.after}</b></figcaption></figure>
+ </details></div>`;
+}

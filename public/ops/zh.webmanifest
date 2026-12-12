@@ -1,0 +1,17 @@
+{
+  "lang": "zh",
+  "name": "服务家异常分析工作台",
+  "short_name": "服务家",
+  "description": "汇总服务单履约记录、客户沟通与现场凭证，帮助运营追溯异常原因，缩短案例分析与复盘时间。",
+  "start_url": "./index.html?lang=zh",
+  "display": "standalone",
+  "theme_color": "#265ad9",
+  "background_color": "#f5f8fd",
+  "icons": [
+    {
+      "src": "mark.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

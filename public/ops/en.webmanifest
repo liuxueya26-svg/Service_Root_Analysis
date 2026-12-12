@@ -1,0 +1,17 @@
+{
+  "lang": "en",
+  "name": "ServiceHub Exception Workbench",
+  "short_name": "ServiceHub",
+  "description": "Review fulfillment records, customer conversations and on-site evidence together to trace service issues and shorten case reviews.",
+  "start_url": "./index.html?lang=en",
+  "display": "standalone",
+  "theme_color": "#265ad9",
+  "background_color": "#f5f8fd",
+  "icons": [
+    {
+      "src": "mark.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

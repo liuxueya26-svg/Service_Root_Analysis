@@ -22,7 +22,7 @@ export function identify(id){
  return services[Number(id.slice(1))-1]?'有效':'未找到服务单';
 }
 export function preview(matrix){
- const head=matrix[0]||[], col=head.findIndex(x=>['单号','服务单号'].includes(x)), fc=head.findIndex(x=>['反馈描述','客户反馈'].includes(x));
+ const head=(matrix[0]||[]).map(x=>new Map([['Order ID','单号'],['Service order ID','单号'],['Type','单据类型'],['Feedback','反馈描述']]).get(x)||x), col=head.findIndex(x=>['单号','服务单号'].includes(x)), fc=head.findIndex(x=>['反馈描述','客户反馈'].includes(x));
  if(col<0)throw Error('缺少“单号”列');
  const orders=new Map(), rows=[];
  matrix.slice(1).forEach((cells,i)=>{
@@ -31,7 +31,7 @@ export function preview(matrix){
    const raw=String(cells[col]||'').trim().toUpperCase(), id=resolve(raw), feedback=String(cells[fc]||'').trim();
    let status=feedback.length>1000?'反馈超过 1000 字':identify(raw);
    const type=String(cells[head.indexOf('单据类型')]||'').trim().replace(/号$/,'');
-   if(type && type!==kind(raw))status='单据类型不匹配';
+   if(type && type!==kind(raw) && type!==({'服务单':'Service order','售后工单':'After-sales ticket','异常单':'Exception ticket'})[kind(raw)])status='单据类型不匹配';
    if(status==='有效'){
      if(orders.has(id))status='重复';
      else orders.set(id,{id,feedback:''});
@@ -68,6 +68,11 @@ function build(id,feedback,extra,missing,evidenceOnly){
    add('11:30','适用规则','演示规则库','安装派工 V1 · 网点提交后由调度平台投递，工程师接收任务后才承担上门职责。');
  }else if(conflict){
    add('10:50','登记完工','工程师端','工程师林师傅提交完工状态。');
+   if(id==='S002'){
+    const completion=events.at(-1);
+    completion.photo='P-002';
+    completion.detail+=' 模拟现场照片 P-002，上传于 10:50，拍摄时间未知，原图无权限，未查到客户验收信息。';
+   }
    add('11:05','客户反馈','模拟客服工单','客户表示现场尚未安装。');
  }else{
    add('11:00','预约时段结束','预约系统','预约窗口截止。');

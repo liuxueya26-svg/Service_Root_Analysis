@@ -1,3 +1,4 @@
+import {messages} from './messages.mjs';
 import {service} from './model.mjs';
 
 export function isTechnical(row){
@@ -20,17 +21,17 @@ export function copyText(row){
  return lines.join('\n');
 }
 
-export async function copyReport(button,row){
+export async function copyReport(button,row,t=messages.zh){
  const text=copyText(row);
  button.disabled=true;
  try {
   await navigator.clipboard.writeText(text);
-  button.textContent='已复制';
-  setTimeout(()=>{button.textContent='复制';button.disabled=false;},1600);
+  button.textContent=t.copied;
+  setTimeout(()=>{button.textContent=t.copy;button.disabled=false;},1600);
  } catch {
   button.disabled=false;
   const dialog=document.createElement('dialog');
-  dialog.innerHTML='<h2>请手动复制归因结果</h2><textarea readonly aria-label="归因结果"></textarea><form method="dialog"><button>关闭</button></form>';
+  dialog.innerHTML='<h2>'+t.manualCopy+'</h2><textarea readonly aria-label="'+t.report+'" ></textarea><form method="dialog"><button>'+t.close+'</button></form>';
   const field=dialog.querySelector('textarea');
   field.value=text;
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
