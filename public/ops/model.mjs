@@ -45,7 +45,7 @@ export function collect(id,feedback='',extra=[],missing=false){
  return build(id,feedback,extra,missing,true);
 }
 
-// Legacy fixture for offline regression tests only.
+// Explicit offline demo and regression fixture.
 export function report(id,feedback='',extra=[],missing=false){
  return build(id,feedback,extra,missing,false);
 }

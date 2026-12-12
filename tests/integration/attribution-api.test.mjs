@@ -46,7 +46,9 @@ test('超时及上游出错时给出可重试错误，隐藏上游信息',async 
   };
   const response=await generate(input,options);
   assert.equal(response.status,status);
-  assert.equal((await response.json()).message,'生成有点慢，可以再试一次');
+  const failure=await response.json();
+  assert.match(failure.message,status===504?/超时/:/密钥/);
+  assert.doesNotMatch(JSON.stringify(failure),/test-only/);
  }
 });
 
@@ -72,4 +74,41 @@ test('本地入口仅提供工作台资源，空请求不会调用上游',async(
   method:'POST',headers:{'Content-Type':'application/json'},body:'{}'
  }));
  assert.equal(empty.status,400);
+});
+
+test('兼容带说明文字的 JSON，系统技术统一分类，格式错误可重试',async t=>{
+ const {options}=fixture(t);
+ options.env.OPS_DAILY_LIMIT='5';
+ const answer={cause:'系统技术',reason:'消息未送达',action:'核对日志',check:'查事件',blocker:'同步失败',refs:['S001/1']};
+ async function run(content){
+  options.fetcher=async()=>Response.json({choices:[{message:{content}}]});
+  return (await generate({id:'S001'},options)).json();
+ }
+ assert.equal((await run('分析结果：'+JSON.stringify(answer))).cause,'系统技术原因');
+ for(const text of ['未返回结果','{}',JSON.stringify({...answer,refs:['S002/1']})]){
+  assert.equal((await run(text)).code,'INVALID_MODEL_OUTPUT');
+ }
+});
+
+test('模型错误按实际原因提示，优先识别供应商错误码',async t=>{
+ for(const [status,code,expected] of [
+  [402,'insufficient_quota',/余额|额度不足/],
+  [429,'insufficient_quota',/额度不足/],
+  [403,'model_access_denied',/模型.*权限/],
+  [429,'rate_limit_exceeded',/频繁/],
+  [503,'unavailable',/暂时不可用/],
+  [200,'invalid_api_key',/密钥/],
+  [404,'model_not_found',/模型.*不存在/],
+  [0,'',/网络/]
+ ]){
+  const {options}=fixture(t);
+  options.fetcher=async()=>{
+   if(!status)throw new TypeError('fetch failed');
+   return Response.json({error:{code,message:'test-only'}},{status});
+  };
+  const response=await generate(input,options);
+  const failure=await response.json();
+  assert.match(failure.message,expected);
+  assert.doesNotMatch(JSON.stringify(failure),/test-only/);
+ }
 });

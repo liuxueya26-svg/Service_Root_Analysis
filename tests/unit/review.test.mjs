@@ -37,3 +37,13 @@ test('关联材料按来源聚合，重点保留通话承诺和派工结果，�
  assert.match(groups.find(g=>g.source==='调度系统').highlight,/0 人/);
  assert.ok(!materialGroups(report(id,'',[],true).events).some(g=>g.highlight.includes('漏派')));
 });
+
+test('卡片只按 AI 分类提示，复制单张结果并区分人工改判',async()=>{
+ const {copyText,isTechnical}=await import('../../public/ops/cards.mjs');
+ const row={id:'S001',result:{...report('S001'),cause:'系统技术原因'},closed:true,final:'网点/服务商组织原因',reason:'已核实漏派'};
+ assert.ok(isTechnical(row));
+ assert.match(copyText(row),/S001[\s\S]*网点[\s\S]*已核实漏派[\s\S]*系统技术原因/);
+ row.result.cause='暂无法归因';
+ row.result.reason='系统技术原因待排除';
+ assert.equal(isTechnical(row),false);
+});
