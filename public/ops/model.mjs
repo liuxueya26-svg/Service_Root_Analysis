@@ -1,5 +1,5 @@
 export const preset='网点核实工程师误点完工，现场尚未安装。';
-export const services=['空调安装','电视安装','洗衣机安装','热水器安装','冰箱安装','净水器安装'];
+export const services=['空调安装','电视安装','洗衣机安装','热水器安装','冰箱安装','净水器安装','洗碗机安装'];
 export const mainId='DEMO-SVC-001';
 export function resolve(id){
  return ['DEMO-WO-001','DEMO-EX-001'].includes(id)?mainId:id;
@@ -58,16 +58,34 @@ function build(id,feedback,extra,missing,evidenceOnly){
  add('08:30','生成服务单','订单系统','商品订单 O'+id.slice(1)+' 关联安装服务单 '+id);
  add('08:45','网点接单','服务商工作台','城东服务中心已接单。');
  add('09:00','确认预约','预约系统','预约时段 10:00 至 11:00。');
- if(conflict){
+ if(id==='S007'){
+   add('09:05','网点提交派工','调度系统','派工单 D007 已创建，指派陈师傅，消息编号 MSG007。');
+   add('09:06','任务投递失败','消息平台','D007 · MSG007 投递失败，工程师任务接口返回 503。');
+   add('09:12','自动重试耗尽','消息平台','D007 · MSG007 重试 3 次均失败，进入待补偿队列，未收到成功回执。');
+   add('11:00','预约时段结束','预约系统','预约未改期，未查到上门签到。');
+   add('11:10','客户呼入','联络中心','客户「说好十一点前来装洗碗机，现在还没人来，师傅收到单了吗？」');
+   add('11:30','核查任务接收','工程师端','D007 查询成功，任务未入库，接收记录 0 条。');
+   add('11:30','适用规则','演示规则库','安装派工 V1 · 网点提交后由调度平台投递，工程师接收任务后才承担上门职责。');
+ }else if(conflict){
    add('10:50','登记完工','工程师端','工程师林师傅提交完工状态。');
    add('11:05','客户反馈','模拟客服工单','客户表示现场尚未安装。');
  }else{
    add('11:00','预约时段结束','预约系统','预约窗口截止。');
    add('11:30','核查派工与上门','调度系统','查询成功。线上派工记录 0 条，上门签到 0 条。');
  }
- add('11:30','适用规则','演示规则库',conflict?'V1 · 完工记录与客户陈述矛盾时，应核对现场凭证与回访。':'V1 · 已接单且预约有效的安装服务，承接网点应在预约窗口内安排人员上门。');
+ if(id!=='S007')add('11:30','适用规则','演示规则库',conflict?'V1 · 完工记录与客户陈述矛盾时，应核对现场凭证与回访。':'V1 · 已接单且预约有效的安装服务，承接网点应在预约窗口内安排人员上门。');
  if(feedback)add('本次录入','补充反馈','本次客户反馈',feedback);
  for(const x of extra)add(x.time,'运营补证',x.source,x.detail);
+ if(id==='S007'){
+  const snapshot={id,events,title:'上门超时 · 派工消息未送达'};
+  if(evidenceOnly)return snapshot;
+  return validate({...snapshot,cause:'系统技术原因',
+   refs:events.filter(event=>event.source!=='本次客户反馈'&&event.node!=='运营补证').map(event=>event.ref),
+   reason:'网点已提交派工单 D007。消息 MSG007 投递失败，接口返回 503，重试 3 次仍未成功。工程师端未生成任务，暂无依据认定网点漏派或工程师爽约。',
+   blocker:'派工消息停在待补偿队列，工程师尚未收到任务。',
+   check:'请技术核对 MSG007 的失败日志和补偿结果，网点核实是否已有线下派工，避免重复安排。',
+   action:'运营先联系网点落实人员并向客户同步新时间。技术排查接口故障，确认无重复任务后补发，核对任务入库和工程师接收回执。'});
+ }
  if(evidenceOnly)return {id,events,title:conflict?'完工状态冲突':'上门超时'};
  const verified=conflict && extra.some(x=>x.detail===preset && x.source==='网点回访');
  const cause=conflict?(verified?'工程师原因':'暂无法归因'):'网点原因';

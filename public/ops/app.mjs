@@ -26,7 +26,7 @@ function home(){
  <a href="sample.xlsx" download>下载 Excel 模板</a>　<a href="sample.csv" download>下载 CSV 模板</a>
  <label>选择 Excel / CSV 文件<input id="file" type="file" accept=".xlsx,.csv"></label></div></section>
  <section class="cases"><h2>演示案例</h2><p class="muted">选择案例，自动填入单据信息</p>
- ${[['main','上门超时','网点漏派 · 证据齐全'],['missing','未上门原因待核','缺少答复和派工流水'],['conflict','完工状态冲突','系统完工 · 客户反馈未安装'],['many','一单多项服务','选择本次核查的履约记录']].map(([key,title,desc],i)=>btn(key,'<i>'+['◷','⌕','⇄','▤'][i]+'</i><span>'+title+'<small>'+desc+'</small></span>›')).join('')}</section></div>
+ ${[['main','上门超时','网点漏派 · 证据齐全'],['missing','未上门原因待核','缺少答复和派工流水'],['conflict','完工状态冲突','系统完工 · 客户反馈未安装'],['technical','系统技术原因','S007 · 派工消息投递失败 · 模拟演示'],['many','一单多项服务','选择本次核查的履约记录']].map(([key,title,desc],i)=>btn(key,'<i>'+['◷','⌕','⇄','⚙','▤'][i]+'</i><span>'+title+'<small>'+desc+'</small></span>›')).join('')}</section></div>
  <div id="preview"></div>`;
  hint();
 }
@@ -71,7 +71,7 @@ async function process(list,batching){
    app.innerHTML='<h1>分析中</h1><section aria-live="polite"><h2>'+ (batching?'正在生成第 '+(i+1)+' 个 · 共 '+list.length+' 个 · '+esc(r.id):step)+'</h2><progress max="'+(list.length*4)+'" value="'+(i*4+j)+'"></progress></section>';
    if(!batching){
     const snapshot=collect(r.id,r.feedback,r.extra,r.missing);
-    app.querySelector('section').insertAdjacentHTML('beforeend','<h3>'+service(r.id)+' · '+r.id+'</h3>'+['服务商工作台','预约系统',...(r.id===mainId?['联络中心','售后系统','调度系统']:[])].map((source,index)=>{
+    app.querySelector('section').insertAdjacentHTML('beforeend','<h3>'+service(r.id)+' · '+r.id+'</h3>'+['服务商工作台','预约系统',...(r.id===mainId?['联络中心','售后系统','调度系统']:r.id==='S007'?['调度系统','消息平台','工程师端']:[])].map((source,index)=>{
      const items=snapshot.events.filter(e=>e.source===source);
      const state=index>j+1?'查询中':items.length?'已返回':'查询失败';
      return '<p>'+source+' · '+state+' '+(index<=j+1?items.map(e=>esc(e.node)).join('、'):'')+'</p>';
@@ -214,7 +214,7 @@ function detail(r){
  <details id="line" open><summary>履约时间线</summary>${timeline}</details>
  ${past}
  <details id="supp"><summary>待核查事项与补充证据</summary><p>${esc(s.check)}</p>
- ${r.closed?'':`<label>来源<input id="source" maxlength="80"></label><label>核实时间<input type="datetime-local" id="when"></label><label>记录原文<textarea id="proof" maxlength="1000"></textarea></label>${btn('preset','带入模拟回访记录')}${btn('add','补证并重新分析',true)}`}</details>
+ ${r.closed?'':`<label>来源<input id="source" maxlength="80"></label><label>核实时间<input type="datetime-local" id="when"></label><label>记录原文<textarea id="proof" maxlength="1000"></textarea></label>${btn('preset',r.id==='S007'?'带入模拟技术记录':'带入模拟回访记录')}${btn('add','补证并重新分析',true)}`}</details>
  <details id="logs"><summary>处理动作与结果登记 · ${r.logs.length} 条</summary>
  ${r.logs.map(x=>'<p>'+esc(x.time+'　'+operator+'　'+x.text)+'</p>').join('')}
  ${r.closed?'':'<select id="outcome"><option>跟进进展</option><option>网点补派已接收</option><option>客户已获知安排</option><option>服务已恢复</option><option>客户问题已解决</option><option>工单已关闭</option></select><label>处理人、动作及凭证编号<textarea id="note" maxlength="1000"></textarea></label>'+btn('log','记录结果')}</details>
@@ -284,9 +284,16 @@ app.onclick=async e=>{
   $('preview').hidden=act==='single';
   return;
  }
- if(['main','missing','conflict','many'].includes(act)){
+ if(['main','missing','conflict','technical','many'].includes(act)){
   app.querySelector('[data-act=single]').click();
   missing=act==='missing';
+  if(act==='technical'){
+   $('mode').value='demo';
+   $('sid').value='S007';
+   $('feedback').value='超过预约时间还没人上门，师傅收到安装单了吗？';
+   hint();
+   return;
+  }
   $('sid').value=act==='many'?'DEMO-EX-002':act==='conflict'?'S002':mainId;
   $('feedback').value=act==='many'?'':act==='conflict'?'系统显示完工，但还没安装':'超过预约时间，仍未上门';
   hint();return;
@@ -330,6 +337,12 @@ app.onclick=async e=>{
  if(act==='retry'){
   r.demo=false;
   return await process([r],false);
+ }
+ if(act==='preset'&&r.id==='S007'){
+  $('source').value='技术值班记录';
+  $('when').value='2026-12-11T11:30';
+  $('proof').value='核实 MSG007 三次重试均返回 503，D007 尚未补发。';
+  return;
  }
  if(act==='preset'){$('source').value='网点回访';$('when').value=r.id===mainId?'2026-12-11T16:05':'2026-12-11T12:30';$('proof').value=r.result.title==='完工状态冲突'?preset:'网点核实截至预约结束未进行线下派工。';}
  if(act==='add'){const source=$('source').value.trim(),time=$('when').value,detail=$('proof').value.trim();if(!source||!time||!detail)throw Error('请填写来源、核实时间和记录原文');r.extra.push({source,time,detail});await process([r],false);}
