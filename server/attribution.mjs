@@ -49,7 +49,7 @@ function reserve(env,now){
  const limit=Number(env.OPS_DAILY_LIMIT ?? 200);
  if(!Number.isSafeInteger(limit)||limit<0)throw Error('Invalid limit');
  const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(now);
- const db=new DatabaseSync(env.OPS_DB_PATH || 'ops-usage.db');
+ const db=new DatabaseSync(env.OPS_DB_PATH || (env.VERCEL ? '/tmp/ops-usage.db' : 'ops-usage.db'));
  try {
   db.exec('PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS calls(day TEXT PRIMARY KEY, total INTEGER NOT NULL)');
   // One atomic statement across all processes sharing this database.

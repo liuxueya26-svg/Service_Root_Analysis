@@ -1,0 +1,10 @@
+{
+  "framework": null,
+  "outputDirectory": "public/ops",
+  "functions": {
+    "api/attribution.mjs": { "maxDuration": 40 }
+  },
+  "redirects": [
+    { "source": "/ops/index.html", "destination": "/", "permanent": false }
+  ]
+}
