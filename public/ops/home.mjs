@@ -11,6 +11,24 @@ export const cases={
  many:{id:'DEMO-EX-002'}
 };
 
+// Case highlights describe the original snapshot, never the review decision.
+const caseTitles={
+ S008:'排水管未固定，地板赔付待审',
+ S009:'换板后再报修，上门费已撤销',
+ S010:'衣柜拉手漏装，原单补件续装',
+ S011:'沙发再次开线，是否同处待核'
+};
+const highlights={
+ S008:['工程师履约-作业异常','赔付补偿','排水管未固定，返工已验收，地板赔付仍需跟进。'],
+ S009:['业务配置-权益异常','系统优化','按换件保修免收上门费，同时修正返修入口漏查延保的问题。'],
+ S010:['商家原因-配件异常','服务补救','仓库确认漏装拉手，免费补寄后沿用原单上门续装。'],
+ S011:['其他-待核查','保留判断','照片无法确认是否为原补缝处，待现场复检后再定责。']
+};
+function caseFocus(id){
+ const [cause,action,note]=highlights[id];
+ return `<span class="case-tags"><span class="${journeys[id].cause==='暂无法归因'?'pending':''}">${cause}</span><span>${action}</span></span><span class="case-note">${note}</span>`;
+}
+
 export function homePanel(t){
  const template=t===messages.en?'sample-en':'sample';
  const lang=t===messages.en?'en':'zh';
@@ -47,8 +65,8 @@ export function homePanel(t){
   <div id="preview"></div>
  </section>
  </div>
- ${lang==='zh'?`<section class="journeys"><h2>典型案例</h2>
- <div>${Object.entries(journeys).map(([id,j],i)=>`<a href="#case/${id}"><span class="scene"><span class="visit v${i}" aria-hidden="true"></span></span><span><small>${id} · ${j.name}</small><strong>${j.title}</strong><em>${j.states[2]}　→</em></span></a>`).join('')}</div></section>`:''}
+ ${lang==='zh'?`<section class="journeys" id="cases"><h2>典型案例</h2>
+ <div>${Object.entries(journeys).map(([id,j],i)=>`<a href="#case/${id}"><span class="scene"><span class="visit v${i}" aria-hidden="true"></span></span><span><small>${id} · ${j.name}</small><strong>${caseTitles[id]??j.title}</strong>${caseFocus(id)}<em>${j.states[2]}　→</em></span></a>`).join('')}</div></section>`:''}
  <article class="pain">
   <div class="call-card"><small>${t.badge}</small><h2>${t.quote}</h2>
    <div class="player"><button data-act="play-call" aria-label="${t.playCall}" aria-pressed="false"></button>

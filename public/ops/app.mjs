@@ -350,6 +350,7 @@ function render(){
  const r=records().find(x=>x.key===key)||(route==='detail'&&batch.find(x=>x.key===key));if(r)return detail(r);
  }
  home();
+ if(route==="cases")$("cases")?.scrollIntoView({block:"start"});
 }
 const cached=JSON.parse(sessionStorage.getItem('ops-active')||'null');
 if(cached){batch=cached.batch;batchMode=cached.batchMode;batch.forEach(recoverCase);}

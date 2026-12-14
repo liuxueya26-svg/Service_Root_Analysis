@@ -618,3 +618,11 @@ main:has(.report-card) button:focus-visible{outline:3px solid #639ee4;outline-of
  .report-failure .report-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  .report-failure .report-actions button{padding-inline:4px}
 }
+
+/* Case focus: attribution first, response second. */
+.journeys .case-tags{display:flex;flex-wrap:wrap;gap:6px;align-items:start}
+.case-tags>span{padding:4px 9px;border-radius:6px;font-size:12px;line-height:1.55;font-weight:500;background:#ebf2fb;color:#244f7d;text-wrap:balance}
+.case-tags>span.pending{background:#fff2da;color:#805010}
+.case-tags>span:last-child{background:#e9f5ef;color:#23644b}
+.journeys .case-note{font-size:14px;line-height:1.7;color:#49586b;margin:12px 0 18px}
+#cases{scroll-margin-top:105px}

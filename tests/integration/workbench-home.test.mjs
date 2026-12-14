@@ -131,3 +131,33 @@ test('首屏查单优先，辅助操作位于输入框下方',async()=>{
   assert.match(html,/data-act="run"[\s\S]*data-act="multi"[\s\S]*data-act="feedback"[\s\S]*data-act="show-example"/);
  }
 });
+
+test('四个案例按单号展示两级归因与核心动作，沙发返修仅展示待核查方向',async()=>{
+ const {homePanel}=await import('../../public/ops/home.mjs');
+ const {messages}=await import('../../public/ops/messages.mjs');
+ const html=homePanel(messages.zh);
+ for(const [id,cause,action] of [
+  ['S008','工程师履约-作业异常','赔付补偿'],
+  ['S009','业务配置-权益异常','系统优化'],
+  ['S010','商家原因-配件异常','服务补救'],
+  ['S011','其他-待核查','保留判断']
+ ]){
+  const card=html.split('<a href="#case/'+id+'"><span class="scene">')[1].split('</a>')[0];
+  assert.ok(card.includes(cause)&&card.includes(action),id);
+ }
+});
+
+test('首页案例标题与服务单对应',async()=>{
+ const {homePanel}=await import('../../public/ops/home.mjs');
+ const {messages}=await import('../../public/ops/messages.mjs');
+ const html=homePanel(messages.zh);
+ for(const [id,title] of Object.entries({
+  S008:'排水管未固定，地板赔付待审',
+  S009:'换板后再报修，上门费已撤销',
+  S010:'衣柜拉手漏装，原单补件续装',
+  S011:'沙发再次开线，是否同处待核'
+ })){
+  const card=html.split('<a href="#case/'+id+'"><span class="scene">')[1].split('</a>')[0];
+  assert.ok(card.includes('<strong>'+title+'</strong>'),id);
+ }
+});

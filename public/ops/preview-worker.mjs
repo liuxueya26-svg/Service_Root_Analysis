@@ -1,5 +1,5 @@
 // Local preview only. Cache the public demonstration, never API responses or reports.
-const cacheName='servicehub-offline-v1';
+const cacheName='servicehub-offline-v4';
 const fallback='/ServiceHub.html';
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(cacheName);
