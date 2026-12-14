@@ -626,3 +626,32 @@ main:has(.report-card) button:focus-visible{outline:3px solid #639ee4;outline-of
 .case-tags>span:last-child{background:#e9f5ef;color:#23644b}
 .journeys .case-note{font-size:14px;line-height:1.7;color:#49586b;margin:12px 0 18px}
 #cases{scroll-margin-top:105px}
+
+/* Evidence rows in a single report */
+.proof-list{margin:24px 0 18px}
+.proof-list h3{display:flex;align-items:baseline;gap:10px;font-size:17px;margin:0 0 8px}
+.proof-list h3 small{font-weight:400}
+.report-card .proof-row{display:grid;grid-template-columns:8em 5.5em 1fr auto;gap:16px;align-items:center;width:100%;margin:0;padding:16px 10px;border:0;border-top:1px solid #e2e8f0;border-radius:0;background:white;text-align:left;color:#1b3047;font-size:15px;line-height:1.65;font-weight:400;white-space:normal}
+.report-card .proof-row:hover,.report-card .proof-row:focus-visible{background:#f5f9ff;box-shadow:none;transform:none}
+.proof-name time{display:block;font-size:14px;color:#586b7e}
+.proof-role{justify-self:start;background:#eaf2ff;color:#215591;border-radius:6px;padding:3px 9px;font-size:13px}
+.proof-role.limited{color:#525f70;background:#eef1f5}
+.proof-role.direct{color:#146449;background:#e2f5ed}
+.proof-text{color:#344960}
+.proof-open{color:#215b96;font-size:14px}
+.proof-note{padding:16px;margin:18px 0;background:#f2f6fb;border-radius:10px}
+.proof-note p{margin:4px 0 0}
+#drawer #locate{background:#205b97;color:#fff;border-color:#205b97}
+@media(max-width:840px){
+ .report-card .proof-row{grid-template-columns:1fr auto;gap:8px;padding:16px 2px}
+ .proof-text{grid-column:1/-1}
+ .proof-open{grid-column:1/-1;justify-self:end}
+}
+.report-card details.proof-list{padding:0;border:0;box-shadow:none}
+.report-card details.proof-list summary{padding:10px 0;color:#214f7b}
+.proof-row>*{min-width:0;overflow-wrap:anywhere}
+.proof-text small{display:block;margin-top:4px;font-size:13px;color:#586b7e}
+.report-card .reason{margin:14px 0}
+.report-card .inline-ref{display:inline;margin:0;padding:0 2px;min-height:0;border:none;border-radius:3px;background:none;color:#175a99;font:inherit;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#96b5d8}
+.report-card .inline-ref:hover{background:#eaf3ff;box-shadow:none}
+#materials article.marked{background:#fff6de}

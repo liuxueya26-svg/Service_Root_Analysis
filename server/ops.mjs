@@ -33,7 +33,7 @@ export async function serve(request){
     page=page.replaceAll(messages.zh[key],messages.en[key]);
    }
   }
-  if(preview)page=page.replace('</body>',`<script>
+  if(preview)page=page.replace('src="app.mjs"','src="app.mjs?v=7"').replace('href="style.css"','href="style.css?v=7"').replace('</body>',`<script>
    if('serviceWorker' in navigator)navigator.serviceWorker.register('/preview-worker.mjs')
     .then(()=>navigator.serviceWorker.ready).then(()=>{document.documentElement.dataset.offline='ready'})
     .catch(error=>console.warn('Offline preview unavailable',error));
