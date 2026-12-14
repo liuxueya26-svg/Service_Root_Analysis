@@ -88,6 +88,7 @@ export async function generate(input,{env=process.env,fetcher=fetch,now=new Date
  if(!input||!validInput(input))return failure(400,'INVALID_INPUT','请填写有效单号和材料');
  const key=env.EVOLINK_API_KEY?.trim();
  if(!key)return failure(503,'MODEL_NOT_CONFIGURED');
+ if(env.OPS_LOCAL_PREVIEW==='1')return Response.json({code:'LOCAL_PREVIEW',preliminary:true});
  const snapshot=collect(resolve(input.id),input.feedback,input.extra,input.missing);
  const data={...snapshot,service:service(snapshot.id),categories:[...categories,'暂无法归因']};
  const body=JSON.stringify({

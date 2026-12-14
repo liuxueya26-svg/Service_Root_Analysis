@@ -59,3 +59,19 @@ test('接口拒绝新案例时保留初步结论，刷新也能恢复，不能�
  await import('../../public/ops/app.mjs?badMaterial');
  assert.match(app.innerHTML,/请填写有效单号和材料/);
 });
+
+test('缺密钥时恢复三单各自的证据与初步判断，保留补证',async()=>{
+ const {preset}=await import('../../public/ops/model.mjs');
+ const app={querySelector:()=>({}),addEventListener(){}};
+ global.document={querySelector:()=>app,querySelectorAll:()=>[]};
+ global.window={addEventListener(){},scrollTo(){}};
+ global.localStorage={getItem:()=>null};
+ for(const [id,expected,extra=[]] of [['S001','网点原因'],['S002','暂无法归因'],['S003','网点原因'],['S002','工程师原因',[{detail:preset,time:'12:00',source:'网点回访'}]]]){
+  const row={id,key:id,extra,feedback:'',logs:[],errorCode:'MODEL_NOT_CONFIGURED',error:'未配置密钥'};
+  global.location={hash:'#detail/'+id};
+  global.sessionStorage={getItem:()=>JSON.stringify({batch:[row],batchMode:false}),setItem(){}};
+  await import('../../public/ops/app.mjs?missingKey='+id+extra.length);
+  assert.ok(app.innerHTML.includes('初步报告')&&app.innerHTML.includes(expected));
+  assert.doesNotMatch(app.innerHTML,/未配置密钥/);
+ }
+});

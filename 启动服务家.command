@@ -2,6 +2,10 @@
 set -e
 cd "$(dirname "$0")"
 export OPS_PORT="${OPS_PORT:-8768}"
+if [[ "${OPS_LOCAL_PREVIEW:-0}" != 1 ]] && curl -sS -D - -o /dev/null "http://127.0.0.1:$OPS_PORT/index.html" 2>/dev/null | grep -qi '^X-Ops-Mode: preview'; then
+  echo '已检测到本地预览，另用独立端口启动完整工作台。'
+  export OPS_PORT=8766
+fi
 url="http://127.0.0.1:$OPS_PORT/index.html?lang=zh#home"
 if curl -fsS --max-time 2 "http://127.0.0.1:$OPS_PORT/connectivity.mjs" 2>/dev/null | grep -q 'function checkConnection'; then
   echo "工作台已经运行 $url"

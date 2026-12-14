@@ -12,6 +12,12 @@ const types={
 export async function serve(request){
  const path=new URL(request.url).pathname;
  if(path==='/api/attribution'&&request.method==='POST')return handle(request);
+ const preview=process.env.OPS_LOCAL_PREVIEW==='1';
+ if(path==='/preview-worker.mjs'&&!preview)return new Response(null,{status:404});
+ if(preview&&path==='/ServiceHub.html'&&request.method==='GET'){
+  const offline=(await import('./offline.mjs')).default;
+  return new Response(offline,{status:offline?200:404,headers:{'Content-Type':types.html}});
+ }
  const file=path==='/'?'index.html':path.slice(1);
  if(request.method!=='GET'||!/^[\w-]+\.(html|css|mjs|csv|xlsx|wav|png|webmanifest)$/.test(file))return new Response(null,{status:404});
  let bytes=await readFile(new URL('../public/ops/'+file,import.meta.url)).catch(()=>null);
@@ -27,6 +33,11 @@ export async function serve(request){
     page=page.replaceAll(messages.zh[key],messages.en[key]);
    }
   }
+  if(preview)page=page.replace('</body>',`<script>
+   if('serviceWorker' in navigator)navigator.serviceWorker.register('/preview-worker.mjs')
+    .then(()=>navigator.serviceWorker.ready).then(()=>{document.documentElement.dataset.offline='ready'})
+    .catch(error=>console.warn('Offline preview unavailable',error));
+  </script></body>`);
   bytes=page;
  }
  return new Response(bytes,{headers:{'Content-Type':types[file.split('.').pop()]}});
@@ -42,6 +53,7 @@ if(import.meta.main){
     init.duplex='half';
    }
    const response=await serve(new Request('http://127.0.0.1:'+port+req.url,init));
+   if(process.env.OPS_LOCAL_PREVIEW==='1')res.setHeader('X-Ops-Mode','preview');
    res.writeHead(response.status,Object.fromEntries(response.headers));
    res.end(Buffer.from(await response.arrayBuffer()));
   } catch {

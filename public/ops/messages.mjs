@@ -48,19 +48,19 @@ const copy = {
  estimate:["按业务侧估算，人工盘点一单平均约需", "Operations estimates that a manual review takes about"],
  pain:["下午 3:35，客户第二次打来电话。客服工单记着“已催网点”，服务单还显示“待上门”。要回答客户“师傅到底来不来”，运营得先翻出原来的预约，回听上一次通话，再去查网点究竟有没有派人。", "At 3:35 pm the customer calls again. Support has prompted the provider, but the order still says “Awaiting visit”. To answer “Is anyone coming?”, operations must check the appointment, replay the first call and find out whether anyone was assigned."],
  quote:["“约好三点前上门，现在还没人来。”", "“They promised a visit before three. Nobody’s here.”"],
- see:["查看分析示例", "View analysis example"],
+ see:["查看示例", "See example"],
  brand:['服务家异常分析工作台','ServiceHub Exception Workbench'],
  title:['服务单异常分析与归因｜服务家','Service order analysis & attribution | ServiceHub'],
  description:['汇总服务单履约记录、客户沟通与现场凭证，帮助运营追溯异常原因，缩短案例分析与复盘时间。','Review fulfillment records, customer conversations and on-site evidence together to trace service issues and shorten case reviews.'],
  nav:['服务单分析','Service orders'],history:['分析记录','Analysis history'],
  language:['切换语言','Change language'],account:['账户','Account'],operator:['陈宁','Chen Ning'],
  profile:['账户设置','Account settings'],demoUser:['服务运营','Service operations'],
- hero:["一个单号，一条时间线。让运营查清服务异常。", "One order. One timeline. Trace the cause of a service issue."],
- subtitle:["输入服务单号或批量上传单据，按时间核对履约记录、客户通话和售后工单，查看异常发生在哪一步、判断依据是什么、接下来由谁处理。", "Enter a service order ID or upload a batch. Review visits, calls and tickets in order to see where service broke down, what the evidence supports and who should act next."],
+ subtitle:['核对履约与反馈，查清异常的原委','Trace service issues through visit records and customer feedback.'],
+ hero:['服务单异常分析','Service order analysis'],
  panel:['服务单异常分析','Service order analysis'],single:['单笔分析','Single order'],multi:['批量分析','Batch analysis'],
- order:['服务单号','Service order ID'],placeholder:['请输入服务单号','Enter a service order ID'],
- run:["分析服务单", "Analyze order"],empty:["只需服务单号，无需手动整理录音、照片和工单。", "Just enter the ID. No need to collect calls, photos or tickets."],
- feedback:['补充客户反馈（选填）','Add customer feedback (optional)'],feedbackHint:['填写客户原话或需要核查的问题，最多 1,000 字','Enter the customer’s words or the issue to check (up to 1,000 characters)'],
+ order:['服务单号','Service order ID'],placeholder:['输入服务单号，如 S009','Enter a service order ID'],
+ run:["开始分析", "Analyze order"],empty:["",""],
+ feedback:['补充反馈','Add feedback'],feedbackHint:['填写客户原话或需要核查的问题，最多 1,000 字','Enter the customer’s words or the issue to check (up to 1,000 characters)'],
  upload:['选择单据文件','Choose a file'],uploadHelp:['支持 Excel（.xlsx）或 CSV，最多 100 行、5 MB。单号必填，单据类型和反馈描述选填。','Upload an Excel (.xlsx) or CSV file up to 100 rows and 5 MB. Order ID is required. Type and feedback are optional.'],
  template:['下载模板','Templates'],reading:['正在读取文件…','Reading file…'],fileError:['无法读取文件，请检查格式后重试。','Could not read the file. Check the format and try again.'],
  fileSize:['文件超过 5 MB','The file exceeds 5 MB.'],missingColumn:['缺少“单号”列','The Order ID column is missing.'],tooMany:['超过 100 行，请拆分后上传','Split files with more than 100 rows.'],
@@ -211,3 +211,4 @@ const errors={
 export function errorText(code,status){
  return errors[code]||'Analysis failed. Please try again (HTTP '+status+').';
 }
+

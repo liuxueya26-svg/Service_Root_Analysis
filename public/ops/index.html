@@ -1,6 +1,8 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-type="software" data-motion>
 <head>
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>服务单异常分析与归因｜服务家</title>
@@ -10,19 +12,20 @@
 <meta property="og:description" content="汇总服务单履约记录、客户沟通与现场凭证，帮助运营追溯异常原因，缩短案例分析与复盘时间。">
 <meta property="og:image" content="share-zh.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#265ad9">
+<meta name="theme-color" content="#ffffff">
 <link rel="manifest" href="zh.webmanifest">
 <link rel="icon" href="mark.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#app" onclick="event.preventDefault();document.getElementById('app').focus()">跳到主要内容</a>
 <header><div class="bar">
 <a class="brand" href="#home"><i></i><span id="brand">服务家异常分析工作台</span></a>
 <nav><a href="#home" id="nav">服务单分析</a><a href="#history" id="history">分析记录</a></nav>
 <a id="language" href="?lang=en" lang="en">English</a>
 <details class="account"><summary><b class="avatar" id="avatar">陈</b><span id="operator">陈宁</span></summary><div id="profile"></div></details>
 </div></header>
-<main id="app"></main>
+<main id="app" tabindex="-1"></main>
 <footer><span id="product">服务家异常分析工作台</span><span id="footnote"></span></footer>
 <dialog id="notice" aria-labelledby="notice-title" aria-describedby="notice-body">
   <h2 id="notice-title"></h2>

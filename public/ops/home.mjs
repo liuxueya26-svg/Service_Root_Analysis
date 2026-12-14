@@ -14,28 +14,21 @@ export const cases={
 export function homePanel(t){
  const template=t===messages.en?'sample-en':'sample';
  const lang=t===messages.en?'en':'zh';
- return `<div class="hero">
-  <div class="intro"><span class="eyebrow"><i aria-hidden="true">✦</i>${t.panel}</span>
-  <h1>${t.hero}</h1><p>${t.subtitle}</p></div>
-  <img class="hero-art" src="service-home.png" alt="" fetchpriority="high">
- </div>
- <section class="lookup" aria-label="${t.panel}">
-  <div class="lookup-head">
-   <div class="tabs">
-    <button data-act="single" aria-pressed="true" class="primary"><i class="sheet"></i>${t.single}</button>
-    <button data-act="multi" aria-pressed="false"><i class="stack"></i>${t.multi}</button>
-   </div>
+ return `<div class="hero" data-enter>
+  <div class="intro">
+   <span class="kicker" lang="en">${lang==='zh'?'Service Insights':'ServiceHub'}</span>
+   <h1>${t.hero}</h1>
+   <p>${t.subtitle}</p>
   </div>
+ <section class="lookup app-frame" aria-label="${t.panel}">
   <div id="single">
-   <div class="lookup-row">
+   <label for="sid">${t.order}</label><div class="lookup-row">
     <div class="searchbox"><i></i><input id="sid" aria-label="${t.order}" aria-describedby="hint" placeholder="${t.placeholder}" autocomplete="off"></div>
     <button class="primary" data-act="run">${t.run}<span aria-hidden="true">→</span></button>
    </div>
    <div id="choice"></div>
-   <div class="helper"><span id="hint" role="status">${t.empty}</span>
-    <button data-act="show-example">${t.see} ↓</button></div>
+   <div id="hint" role="status"></div>
    <div id="quick-cases" hidden>${lang==='zh'?'<a href="#case/S009">查看电视延保返修案例 →</a><a href="#case/S008">查看洗衣机漏水案例 →</a>':'<button data-act="show-example">Explore an example →</button>'}</div>
-   <div class="feedback-option"><button data-act="feedback" aria-expanded="false" aria-controls="feedback">${t.feedback}</button></div>
    <textarea hidden id="feedback" maxlength="1000" aria-label="${t.feedback}" placeholder="${t.feedbackHint}"></textarea>
   </div>
   <div id="multi" hidden>
@@ -43,10 +36,19 @@ export function homePanel(t){
    <p id="filename"></p><p>${t.uploadHelp}</p>
    ${t.template}　<a href="${template}.xlsx" download>Excel ↓</a>　<a href="${template}.csv" download>CSV ↓</a>
   </div>
+  <div class="lookup-head">
+   <div class="tabs">
+    <button data-act="single" aria-pressed="true" class="primary"><i class="sheet"></i>${t.single}</button>
+    <button data-act="multi" aria-pressed="false"><i class="stack"></i>${t.multi}</button>
+   <div class="feedback-option"><button data-act="feedback" aria-expanded="false" aria-controls="feedback">${t.feedback}</button></div>
+    <button data-act="show-example"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="8"/><path d="M8 6.5 13 10 8 13.5Z" fill="currentColor" stroke="none"/></svg>${t.see}</button>
+   </div>
+  </div>
   <div id="preview"></div>
  </section>
- ${lang==='zh'?`<section class="journeys"><h2>服务案例</h2><p>从接单到售后，查看客户原话、完工照片和网点处理记录。</p>
- <div>${Object.entries(journeys).map(([id,j],i)=>`<a href="#case/${id}"><span class="visit v${i}" aria-hidden="true"></span><span><small>${id} · ${j.name}</small><strong>${j.title}</strong><em>${j.states[2]}　→</em></span></a>`).join('')}</div></section>`:''}
+ </div>
+ ${lang==='zh'?`<section class="journeys"><h2>典型案例</h2>
+ <div>${Object.entries(journeys).map(([id,j],i)=>`<a href="#case/${id}"><span class="scene"><span class="visit v${i}" aria-hidden="true"></span></span><span><small>${id} · ${j.name}</small><strong>${j.title}</strong><em>${j.states[2]}　→</em></span></a>`).join('')}</div></section>`:''}
  <article class="pain">
   <div class="call-card"><small>${t.badge}</small><h2>${t.quote}</h2>
    <div class="player"><button data-act="play-call" aria-label="${t.playCall}" aria-pressed="false"></button>
@@ -129,3 +131,4 @@ function walkthrough(t,events){
   <figure><img src="visit.png" loading="lazy" alt="${t.compare}"><figcaption><b>${t.before}</b><b>${t.after}</b></figcaption></figure>
  </details></div>`;
 }
+

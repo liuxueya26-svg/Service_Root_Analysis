@@ -25,6 +25,7 @@ function shell(){
  if(!document.documentElement)return;
  document.documentElement.lang=en?'en':'zh-CN';
  document.title=t.title;
+ document.querySelector('.skip').textContent=en?'Skip to content':'跳到主要内容';
  document.querySelector('link[rel=icon]').href=mark;
  document.querySelector('.brand i').style.backgroundImage='url('+mark+')';
  document.querySelector('meta[property="og:image"]').content=new URL('share-'+lang+'.png',location.href).href;
@@ -114,8 +115,16 @@ function make(order){return {...order,demo:!batchMode&&usingCase,key:crypto.rand
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 // A long-running server can still have the old case catalog in memory.
 function recoverCase(row){
- if(row.closed||!row.error||row.errorCode!=='INVALID_INPUT'||!Object.hasOwn(journeys,row.id))return;
- if(!validInput(row)||row.extra?.length||row.feedback?.trim()||row.missing)return;
+ if(row.closed||!row.error||!validInput(row))return;
+ if(['MODEL_NOT_CONFIGURED','LOCAL_PREVIEW'].includes(row.errorCode)){
+  row.result=report(row.id,row.feedback,row.extra,row.missing);
+  row.preliminary=true;
+  row.error='';
+  row.errorCode='';
+  return;
+ }
+ if(row.errorCode!=='INVALID_INPUT'||!Object.hasOwn(journeys,row.id))return;
+ if(row.extra?.length||row.feedback?.trim()||row.missing)return;
  row.result=report(row.id);
  row.preliminary=true;
  row.error='';
@@ -161,10 +170,10 @@ async function process(list,batching){
     if(error.name==='SyntaxError')return null;
     throw error;
    });
-   if(!response.ok){
+   if(!response.ok||result?.code==='LOCAL_PREVIEW'){
     r.errorCode=result?.code;
     r.error=en?errorText(result?.code,response.status):legacyError(result)||result?.message||'工作台接口请求失败（HTTP '+response.status+'），请检查服务是否正常运行。';
-    if(response.status===400)recoverCase(r);
+    recoverCase(r);
    }else if(result?.generated&&result.id===id){
     r.result=result;
     r.returned=false;
@@ -229,10 +238,10 @@ function reportCard(row,inBatch=false){
   const retry=inBatch||row.errorCode==='DAILY_LIMIT'||row.error==='今天的体验次数用完了'?'':btn('retry',t.retry,true);
   const reason=connectionFailed(row)?t.priorFailure:row.error==='生成有点慢，可以再试一次'
    ?'上次请求未记录具体原因，请重新分析以获取最新结果。':row.error;
-  return `<section  ${inBatch?'':'id="report"'} class="report-card"><b>${heading}</b>
+  return `<section  ${inBatch?'':'id="report"'} class="report-card report-failure"><b>${heading}</b>
    <p role="alert"><strong>${t.unavailableReason}</strong>　${esc(reason)}</p>
    ${!inBatch&&connectionFailed(row)?'<p role="status" id="connection-status"></p>'+btn('connection',t.checkConnection):''}
-   <p class="muted">${t.saved}</p>${retry}${inBatch?link:btn('demo',t.demoReport)+btn('timeline',t.timeline)+btn('review',t.manualReview)}</section>`;
+   <p class="muted">${t.saved}</p><div class="report-actions">${retry}${inBatch?link:btn('demo',t.demoReport)+btn('timeline',t.timeline)+btn('review',t.manualReview)}</div></section>`;
  }
  const status=row.closed?'已复核':row.returned?'待补证':result.cause==='暂无法归因'?'待核查':'待复核';
  const label=tr('归因建议');
@@ -247,9 +256,10 @@ function reportCard(row,inBatch=false){
   ${warning}
   ${row.closed?'<p>复核理由　'+esc(row.reason)+'</p>'+(result.manual?'':'<b>'+label+'　'+esc(tr(result.cause))+'</b>'):''}
   ${main&&!inBatch&&en?'<p>Appointment 14:00–15:00. At 15:35 the customer reported no visit and requested a reason and ETA. Actual arrival unknown.</p>':main&&!inBatch?'<p>客户要求核实原因并告知到达时间。预约 14:00–15:00，15:35 客户反馈仍无人上门，实际到场时间未知。</p>':''}
-  <p>${esc(tr(result.reason))}</p>
-  <div class="actions"><b>${tr('当前阻塞')}</b>　${esc(tr(result.blocker))}<p><b>${tr('建议动作')}</b>　${esc(tr(result.action))}</p><b>${tr('待核查')}</b>　${esc(tr(result.check))}</div>
-  ${controls}${(row.preliminary||(row.demo&&!journeys[row.id]))&&!inBatch&&!row.closed?btn('retry','重新分析'):''}
+  <p class="reason">${esc(tr(result.reason))}</p>
+  ${!inBatch&&result.refs?.length?`<div class="citations"><b>${en?'Evidence':'判断依据'}</b>${result.events.map((e,i)=>result.refs.includes(e.ref)?btn('ref-'+i,esc(tr(e.node))):'').join('')}</div>`:''}
+  <div class="steps">${[['当前阻塞',result.blocker],['建议动作',result.action],['待核查',result.check]].map(([name,value])=>`<div><b>${tr(name)}</b>${esc(tr(value))}</div>`).join('')}</div>
+  <div class="report-actions">${controls}${(row.preliminary||(row.demo&&!journeys[row.id]))&&!inBatch&&!row.closed?btn('retry','重新分析'):''}</div>
  </section>`;
 }
 const options=[...categories,'暂无法归因'];
@@ -311,7 +321,7 @@ function detail(r){
  <label>${tr('复核理由与二级原因')}<textarea id="reason" maxlength="1000"></textarea></label>
  <details><summary id="review-refs">${tr('关联证据')} · V${version}</summary>${s.events.map(e=>'<label><input type="checkbox" name="ref" '+(s.refs.includes(e.ref)?'checked':'')+' value="'+esc(e.ref)+'"> '+esc(e.ref+' · '+tr(e.node))+'</label>').join('')}</details>
  <p class="muted">${tr('确认后归入只读历史。源单状态、服务恢复和工单关闭分别记录。')}</p>
- ${btn('return','退回补证')}${btn('confirm','确认并归档',true)}</section>`}
+ <div class="report-actions">${btn('return','退回补证')}${btn('confirm','确认并归档',true)}</div></section>`}
  `;
  if(r.error&&connectionFailed(r))void refreshConnection();
 }

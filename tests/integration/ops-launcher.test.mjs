@@ -14,3 +14,14 @@ test('从其他目录启动工作台，提供首页、插画和分析接口',asy
  const response=await fetch(base+'/api/attribution',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
  assert.equal((await response.json()).code,'INVALID_INPUT');
 });
+
+test('本地预览自动提供独立页面，断开服务后无需重新请求分析接口',async t=>{
+ const launcher=fileURLToPath(new URL('../../启动服务家.command',import.meta.url));
+ const child=spawn(launcher,[],{cwd:'/tmp',env:{PATH:process.env.PATH,HOME:process.env.HOME,OPS_PORT:'18770',OPS_NO_OPEN:'1',OPS_LOCAL_PREVIEW:'1'}});
+ t.after(()=>child.kill());
+ await Promise.race([once(child.stdout,'data'),once(child,'exit').then(()=>{throw Error('unexpected exit')})]);
+ const base='http://127.0.0.1:18770';
+ const html=await (await fetch(base+'/ServiceHub.html')).text();
+ assert.ok(html.includes('服务单异常分析')&&!html.includes("fetch('/api/attribution'"));
+ assert.equal((await fetch(base+'/preview-worker.mjs')).status,200);
+});

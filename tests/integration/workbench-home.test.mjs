@@ -9,11 +9,11 @@ test('中英文查单首页、模拟时间线和分享信息使用同一语言',
  for(const lang of ['zh','en']){
   const t=messages[lang];
   const html=homePanel(t);
-  assert.ok(html.indexOf(t.hero)<html.indexOf(t.subtitle));
+  assert.ok(html.indexOf(t.hero)<html.indexOf('id="sid"'));
   assert.match(html,/id="sid"/);
   assert.match(html,/data-act="run"/);
   assert.doesNotMatch(html,/<button[^>]*disabled[^>]*data-act="run"|<button[^>]*data-act="run"[^>]*disabled/);
-  assert.ok(html.includes(t.empty));
+  assert.match(html,/id="hint" role="status"/);
   const sample=example(t,'main');
   assert.ok(sample.includes(t.demoCase)&&sample.includes(t.original));
   assert.match(sample,/15:35[\s\S]*16:05/);
@@ -67,8 +67,9 @@ test('首页按五个时间点串联原件、证据缺口与返回查单操作',
  const {homePanel}=await import('../../public/ops/home.mjs');
  const {messages}=await import('../../public/ops/messages.mjs');
  const html=homePanel(messages.zh);
- assert.ok(html.includes('一个单号，一条时间线。让运营查清服务异常。'));
- assert.match(html,/查看分析示例[\s\S]*业务侧估算[\s\S]*20 分钟[\s\S]*14:40[\s\S]*15:35[\s\S]*15:52[\s\S]*16:05/);
+ assert.ok(html.includes('输入服务单号，如 S009'));
+ assert.match(html,/<p>核对履约与反馈，查清异常的原委<\/p>/);
+ assert.match(html,/查看示例[\s\S]*业务侧估算[\s\S]*20 分钟[\s\S]*14:40[\s\S]*15:35[\s\S]*15:52[\s\S]*16:05/);
  for(const key of ['E03','E04','E05','E06','E07','E08'])assert.ok(html.includes('data-ref="'+key+'"'));
  for(const label of ['网点接单后漏派工','回听客服承诺','客户反馈未上门，原因待核','补查网点派工记录','下一张异常单，从单号开始复盘。'])assert.ok(html.includes(label));
  assert.match(html,/data-act="focus-order"/);
@@ -80,15 +81,14 @@ test('照片对照与未派工主案例使用不同的模拟上门标识',async(
  for(const t of Object.values(messages))assert.match(homePanel(t),/VISIT-002/);
 });
 
-test('首屏插画可加载，两种语言的来电卡片能直接回听第二次进线',async()=>{
+test('两种语言的来电卡片能直接回听第二次进线',async()=>{
  const {messages}=await import('../../public/ops/messages.mjs');
  const {homePanel}=await import('../../public/ops/home.mjs');
  for(const lang of ['zh','en']){
   const html=homePanel(messages[lang]);
-  assert.match(html,/src="service-home.png"/);
   assert.ok(html.includes('id="caller"')&&html.includes('src="'+lang+'-E04.wav"'));
   assert.match(html,/data-act="play-call"/);
-  for(const path of ['service-home.png',lang+'-E04.wav']){
+  for(const path of ['lounge.png',lang+'-E04.wav']){
    const response=await serve(new Request('http://localhost/'+path));
    assert.equal(response.status,200);
    assert.ok((await response.arrayBuffer()).byteLength>10000);
@@ -109,4 +109,25 @@ test('中英文首页统一分析入口，复制报告不区分生成来源',asy
  assert.match(text,/归因建议：/);
  row.result.generated=true;
  assert.equal(copyText(row),text);
+});
+
+test('首屏有可见单号标签和查单表单，案例链接直达详情',async()=>{
+ const {homePanel}=await import('../../public/ops/home.mjs');
+ const {messages}=await import('../../public/ops/messages.mjs');
+ for(const t of Object.values(messages)){
+  const html=homePanel(t);
+  assert.ok(html.includes('<label for="sid">'+t.order+'</label>'));
+  assert.match(html,/data-enter[\s\S]*id="sid"[\s\S]*data-act="run"/);
+ }
+ assert.equal(homePanel(messages.zh).match(/href="#case\/S0\d+"/g).length,6);
+});
+
+test('首屏查单优先，辅助操作位于输入框下方',async()=>{
+ const {homePanel}=await import('../../public/ops/home.mjs');
+ const {messages}=await import('../../public/ops/messages.mjs');
+ for(const t of Object.values(messages)){
+  const html=homePanel(t);
+  assert.doesNotMatch(html,/product-line|一个单号，一条时间线/);
+  assert.match(html,/data-act="run"[\s\S]*data-act="multi"[\s\S]*data-act="feedback"[\s\S]*data-act="show-example"/);
+ }
 });
