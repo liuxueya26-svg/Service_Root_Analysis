@@ -1,20 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-test('两个单笔入口都提示空单号、阻止无效提交，填写后可进入分析',async()=>{
- let focus='',requests=0;
- const fields={sid:{value:'',focus(){focus='sid'},scrollIntoView(){},setAttribute(){},removeAttribute(){}},hint:{setAttribute(){},removeAttribute(){}},'quick-cases':{},choice:{},feedback:{value:''},caller:{},single:{},multi:{},preview:{}};
+test('单笔入口校验单号，首页四例手输和重试保持相同归因，其他单号请求分析接口',async()=>{
+ let focus='',requests=0,render,saved;
+ const {report}=await import('../../public/ops/model.mjs');
+ const timers=global.setTimeout;
+ global.setTimeout=fn=>fn();
+ const fields={sid:{id:'sid',value:'',focus(){focus='sid'},scrollIntoView(){},setAttribute(){},removeAttribute(){}},hint:{setAttribute(){},removeAttribute(){}},'quick-cases':{},choice:{},feedback:{value:''},caller:{},single:{},multi:{},preview:{}};
  const button={disabled:false,setAttribute(){},classList:{toggle(){}},click(){click('single')}};
  const app={addEventListener(){},querySelector:()=>button,querySelectorAll:()=>[]};
  global.document={querySelector:()=>app,querySelectorAll:()=>[],getElementById:id=>fields[id]};
- global.window={addEventListener(){},scrollTo(){}};
+ global.window={addEventListener(k,f){if(k==="hashchange")render=f},scrollTo(){}};
  global.location={hash:'#home'};
  global.localStorage={getItem:()=>null};
- global.sessionStorage={getItem:()=>null,setItem(){}};
+ global.sessionStorage={getItem:()=>null,setItem(_,v){saved=JSON.parse(v)}};
  global.fetch=async(url,init)=>{
   requests++;
-  assert.equal(JSON.parse(init.body).id,'S009');
-  return Response.json({id:'S009',generated:true});
+  assert.equal(JSON.parse(init.body).id,'S007');
+  return Response.json({id:'S007',generated:true});
  };
  const click=act=>app.onclick({target:{closest:()=>({dataset:{act}})}});
  await import('../../public/ops/app.mjs');
@@ -30,9 +33,30 @@ test('两个单笔入口都提示空单号、阻止无效提交，填写后可�
   assert.equal(requests,0);
  }
  button.insertAdjacentHTML=()=>{};
- fields.sid.value=' s009 ';
+ try{
+  for(const id of ['S008','S009','S010','S011']){
+   location.hash='#case/'+id;render();
+   const selected=()=>app.innerHTML.match(/<option value="([^"]+)" selected>/)?.[1];
+   const expected=report(id);
+   assert.equal(selected(),expected.cause);
+   location.hash='#home';render();
+   fields.sid.value=' '+id.toLowerCase()+' ';
+   app.oninput({target:fields.sid});
+   await click('run');
+   assert.equal(requests,0,id);
+   assert.deepEqual(saved.batch[0].result,expected);
+   location.hash='#'+location.hash;render();
+   assert.equal(selected(),expected.cause);
+   await click('retry');
+   assert.equal(requests,0,id);
+   assert.deepEqual(saved.batch[0].result,expected);
+  }
+ }finally{global.setTimeout=timers}
+ location.hash='#home';render();
+ fields.sid.value=' s007 ';
  await click('focus-order');
  assert.equal(requests,1);
+ assert.equal(saved.batch[0].result.generated,true);
  assert.match(location.hash,/^detail\//);
 });
 

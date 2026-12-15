@@ -150,6 +150,8 @@ async function process(list,batching){
   if(r.result&&!r.error)(r.versions??=[]).push(r.result);
   const {id,feedback,extra,missing}=r;
   r.preliminary=false;
+  // Keep manual analysis and retries aligned with the four homepage cases.
+  if(!batching&&Object.hasOwn(journeys,id))r.demo=true;
   if(r.demo){
    r.result=report(id,feedback,extra,missing);
    r.error='';
